@@ -27,10 +27,11 @@ def call_hf_chat(
     is_local = "localhost" in api_url or "127.0.0.1" in api_url
     if not api_url or (not api_key and not is_local):
         raise HFServiceError(
-            "Hugging Face AI is not configured. Set HF_TOKEN in backend/.env to enable live AI.",
+            "AI inference service is not configured. Set HF_TOKEN in backend/.env to enable live AI.",
             status_code=503,
         )
 
+    provider_label = "Groq" if "groq.com" in api_url else "Hugging Face"
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
@@ -69,22 +70,22 @@ def call_hf_chat(
                     pass
 
                 if response.status_code == 401:
-                    msg = "Hugging Face authentication failed. Please check HF_TOKEN in backend/.env."
+                    msg = f"{provider_label} authentication failed. Please check your API token in backend/.env."
                     if err_detail:
                         msg += f" ({err_detail})"
                     raise HFServiceError(msg, status_code=503)
                 if response.status_code == 402:
                     raise HFServiceError(
-                        "Hugging Face inference quota reached. Please try again later or configure a token with available usage.",
+                        f"{provider_label} inference quota reached. Please check your account usage or pre-paid credits.",
                         status_code=429,
                     )
                 if response.status_code == 429:
                     raise HFServiceError(
-                        "Hugging Face rate limit reached. Please wait a moment and try again.",
+                        f"{provider_label} rate limit reached. Please wait a moment and try again.",
                         status_code=429,
                     )
                 if response.status_code in (400, 404, 422):
-                    msg = f"Hugging Face inference error (HTTP {response.status_code})"
+                    msg = f"{provider_label} inference error (HTTP {response.status_code})"
                     if err_detail:
                         msg += f": {err_detail}"
                     raise HFServiceError(msg, status_code=502)
@@ -92,7 +93,8 @@ def call_hf_chat(
                 response.raise_for_status()
 
             body = response.json()
-            raw_content = body["choices"][0]["message"]["content"]
+            message_obj = body["choices"][0]["message"]
+            raw_content = message_obj.get("content") or message_obj.get("reasoning_content") or message_obj.get("reasoning") or ""
             if isinstance(raw_content, list):
                 content = "".join(
                     [part.get("text", "") if isinstance(part, dict) else str(part) for part in raw_content]
@@ -112,7 +114,7 @@ def call_hf_chat(
                 time.sleep(1.0 * (attempt + 1))
                 continue
             raise HFServiceError(
-                "Could not reach Hugging Face Inference service (network timeout). Please try again.",
+                f"Could not reach {provider_label} inference service (network timeout). Please try again.",
                 status_code=504,
             ) from exc
         except requests.HTTPError as exc:
