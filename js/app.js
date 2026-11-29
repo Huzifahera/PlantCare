@@ -93,6 +93,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 3200);
   }
 
+  // Expose global toast helper
+  window.PlantCareToast = showToast;
+
   function daysUntil(isoDate) {
     if (!isoDate) return 0;
     const diffMs = new Date(isoDate).getTime() - Date.now();
@@ -136,6 +139,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (target === 'calendar') renderCareCalendar();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  // Expose router globally
+  window.PlantCareRouter = {
+    navigateTo,
+    getCurrentView: () => state.currentView,
+  };
+
+  // Dedicated handler for the navbar and footer brand logos
+  const handleLogoClick = (e) => {
+    e.preventDefault();
+    navigateTo('home');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  document.getElementById('navBrandLogo')?.addEventListener('click', handleLogoClick);
+  document.getElementById('footerBrandLogo')?.addEventListener('click', handleLogoClick);
 
   document.addEventListener('click', (e) => {
     const routeEl = e.target.closest('[data-route], [data-nav-target]');
@@ -332,12 +351,21 @@ document.addEventListener('DOMContentLoaded', () => {
         plant.description.toLowerCase().includes(query);
 
       let matchesCategory = true;
-      if (state.selectedCategory === 'Favorites') {
+      const cat = (state.selectedCategory || 'All').toLowerCase();
+      if (cat === 'favorites') {
         matchesCategory = state.savedBookmarks.has(plant.id);
-      } else if (state.selectedCategory === 'Pet Friendly') {
+      } else if (cat === 'pet friendly') {
         matchesCategory = Boolean(plant.petFriendly);
-      } else if (state.selectedCategory !== 'All') {
-        matchesCategory = plant.category.toLowerCase() === state.selectedCategory.toLowerCase();
+      } else if (cat === 'flowering') {
+        matchesCategory = plant.category.toLowerCase() === 'flowering' || (plant.badge && plant.badge.toLowerCase().includes('flower'));
+      } else if (cat === 'low light') {
+        matchesCategory = plant.sunlightGroup === 'low' || plant.light.toLowerCase().includes('low') || (plant.badge && plant.badge.toLowerCase().includes('shade'));
+      } else if (cat === 'air purifier') {
+        matchesCategory = (plant.badge && plant.badge.toLowerCase().includes('purifier')) || plant.id === 'snake-plant' || plant.id === 'peace-lily';
+      } else if (cat === 'fast growing') {
+        matchesCategory = (plant.badge && plant.badge.toLowerCase().includes('fast')) || plant.category.toLowerCase() === 'herbs';
+      } else if (cat !== 'all') {
+        matchesCategory = plant.category.toLowerCase() === cat;
       }
 
       const matchesDifficulty =
@@ -422,14 +450,45 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  const heroSearchClearBtn = document.getElementById('heroSearchClearBtn');
+  const gallerySearchClearBtn = document.getElementById('gallerySearchClearBtn');
+
+  function updateSearchClearUI() {
+    if (heroSearchClearBtn && heroSearchInput) {
+      heroSearchClearBtn.style.display = heroSearchInput.value.length > 0 ? 'inline-flex' : 'none';
+    }
+    if (gallerySearchClearBtn && gallerySearchInput) {
+      gallerySearchClearBtn.style.display = gallerySearchInput.value.length > 0 ? 'inline-flex' : 'none';
+    }
+  }
+
   if (heroSearchInput) {
     heroSearchInput.addEventListener('input', (e) => {
       state.searchQuery = e.target.value;
       if (gallerySearchInput) gallerySearchInput.value = state.searchQuery;
+      updateSearchClearUI();
       renderPlantGallery();
     });
     heroSearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') navigateTo('encyclopedia');
+      if (e.key === 'Escape') {
+        heroSearchInput.value = '';
+        state.searchQuery = '';
+        if (gallerySearchInput) gallerySearchInput.value = '';
+        updateSearchClearUI();
+        renderPlantGallery();
+      }
+    });
+  }
+
+  if (heroSearchClearBtn && heroSearchInput) {
+    heroSearchClearBtn.addEventListener('click', () => {
+      heroSearchInput.value = '';
+      state.searchQuery = '';
+      if (gallerySearchInput) gallerySearchInput.value = '';
+      updateSearchClearUI();
+      renderPlantGallery();
+      heroSearchInput.focus();
     });
   }
 
@@ -441,7 +500,28 @@ document.addEventListener('DOMContentLoaded', () => {
     gallerySearchInput.addEventListener('input', (e) => {
       state.searchQuery = e.target.value;
       if (heroSearchInput) heroSearchInput.value = state.searchQuery;
+      updateSearchClearUI();
       renderPlantGallery();
+    });
+    gallerySearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        gallerySearchInput.value = '';
+        state.searchQuery = '';
+        if (heroSearchInput) heroSearchInput.value = '';
+        updateSearchClearUI();
+        renderPlantGallery();
+      }
+    });
+  }
+
+  if (gallerySearchClearBtn && gallerySearchInput) {
+    gallerySearchClearBtn.addEventListener('click', () => {
+      gallerySearchInput.value = '';
+      state.searchQuery = '';
+      if (heroSearchInput) heroSearchInput.value = '';
+      updateSearchClearUI();
+      renderPlantGallery();
+      gallerySearchInput.focus();
     });
   }
 
@@ -455,9 +535,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  document.querySelectorAll('.hero-quick-chips .filter-chip').forEach((chip) => {
+  document.querySelectorAll('.filter-chip[data-filter]').forEach((chip) => {
     chip.addEventListener('click', () => {
-      state.selectedCategory = chip.getAttribute('data-filter');
+      const selected = chip.getAttribute('data-filter');
+      state.selectedCategory = selected;
+      document.querySelectorAll('.filter-chip[data-filter]').forEach((c) => {
+        c.classList.toggle('active', c.getAttribute('data-filter') === selected);
+      });
       syncCategoryTabUI();
       renderPlantGallery();
       navigateTo('encyclopedia');
