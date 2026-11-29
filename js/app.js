@@ -700,7 +700,7 @@ document.addEventListener('DOMContentLoaded', () => {
     uncertaintyNote: 'Visual AI analysis is assistive. Root-level issues, soil pathogens, and microscopic pests cannot be confirmed from a photo alone.',
     healthStatus: 'Awaiting Plant Photo 🌿',
     healthScore: 0,
-    diagnosis: 'Select or capture a clear photo of leaves, stems, flowers, or fruit above. The hosted Hugging Face Vision model will analyze species, visual health, and care advice.',
+    diagnosis: 'Select or capture a clear photo of leaves, stems, flowers, or fruit above. The hosted Vision AI model will analyze species, visual health, and care advice.',
     symptoms: 'No photo selected yet.',
     qwenAdvice: [
       'Take photos in bright, natural light without harsh shadows.',
@@ -918,7 +918,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ...found,
       isAnalyzed: false,
       confidence: 'Reference Sample (Offline)',
-      uncertaintyNote: 'Pre-loaded reference preview. Upload or capture your own photo above to execute live Hugging Face Vision AI.',
+      uncertaintyNote: 'Pre-loaded reference preview. Upload or capture your own photo above to execute live Vision AI.',
     });
     showToast('Loaded reference sample. Upload your own photo to run live Vision AI.', 'ℹ️');
   });
@@ -1535,7 +1535,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!chatHistoryEl) return;
     const greeting = `
       <div class="chat-bubble chat-bubble-bot">
-        Hello! I am your <strong>PlantCare AI Botanist</strong>. Ask me any gardening question—powered by hosted Hugging Face inference.
+        Hello! I am your <strong>PlantCare AI Botanist</strong>. Ask me any gardening question—powered by hosted AI inference.
       </div>`;
     const bubbles = state.chatMessages
       .map((m) => {
