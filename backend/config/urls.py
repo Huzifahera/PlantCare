@@ -3,8 +3,11 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+from .views import HealthCheckView
+
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/health/', HealthCheckView.as_view(), name='health-check'),
     path('api/accounts/', include('accounts.urls')),
     path('api/plants/', include('plants.urls')),
     path('api/diagnosis/', include('diagnosis.urls')),

@@ -1,7 +1,9 @@
 import base64
+import io
 import json
 import re
 from django.conf import settings
+from PIL import Image, ImageOps
 
 from config.hf_client import HFServiceError, call_hf_chat
 
@@ -99,15 +101,59 @@ def _normalize_result(data: dict, model: str) -> dict:
     }
 
 
-def analyze_plant_image(image_file) -> dict:
-    """Send an uploaded plant image to Hugging Face Vision AI and return structured results."""
-    model = getattr(settings, "HF_VISION_MODEL", "Qwen/Qwen2.5-VL-7B-Instruct")
+MAX_VISION_PAYLOAD_BYTES = 2_800_000  # Keep base64 well below Groq's 4 MB limit
+MAX_VISION_DIMENSION = 1600
+MIN_VISION_DIMENSION = 64
 
+
+def _prepare_image_data_uri(image_file) -> str:
+    """Normalize EXIF orientation, enforce min/max dimensions, and return a base64 data URI."""
     image_file.seek(0)
-    image_bytes = image_file.read()
+    raw_bytes = image_file.read()
     content_type = getattr(image_file, "content_type", None) or "image/jpeg"
-    b64_image = base64.b64encode(image_bytes).decode("utf-8")
-    data_uri = f"data:{content_type};base64,{b64_image}"
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img = ImageOps.exif_transpose(img)
+            width, height = img.size
+            needs_resize = (
+                len(raw_bytes) > MAX_VISION_PAYLOAD_BYTES
+                or width > MAX_VISION_DIMENSION
+                or height > MAX_VISION_DIMENSION
+                or width < 32
+                or height < 32
+            )
+
+            if not needs_resize:
+                b64_image = base64.b64encode(raw_bytes).decode("utf-8")
+                return f"data:{content_type};base64,{b64_image}"
+
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            elif img.mode == "L":
+                img = img.convert("RGB")
+
+            if width < 32 or height < 32:
+                scale = max(MIN_VISION_DIMENSION / max(width, 1), MIN_VISION_DIMENSION / max(height, 1))
+                img = img.resize((max(32, int(width * scale)), max(32, int(height * scale))), Image.Resampling.BILINEAR)
+            elif width > MAX_VISION_DIMENSION or height > MAX_VISION_DIMENSION:
+                img.thumbnail((MAX_VISION_DIMENSION, MAX_VISION_DIMENSION), Image.Resampling.LANCZOS)
+
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=85, optimize=True)
+            b64_image = base64.b64encode(buf.getvalue()).decode("utf-8")
+            return f"data:image/jpeg;base64,{b64_image}"
+    except Exception:
+        b64_image = base64.b64encode(raw_bytes).decode("utf-8")
+        return f"data:{content_type};base64,{b64_image}"
+    finally:
+        image_file.seek(0)
+
+
+def analyze_plant_image(image_file) -> dict:
+    """Send an uploaded plant image to Vision AI and return structured results."""
+    model = getattr(settings, "HF_VISION_MODEL", "qwen/qwen3.8-27b")
+    data_uri = _prepare_image_data_uri(image_file)
 
     messages = [
         {

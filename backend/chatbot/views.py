@@ -1,4 +1,5 @@
 from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -32,6 +33,12 @@ class ChatHistoryViewSet(
         if plant_id is not None:
             queryset = queryset.filter(plant_id=plant_id)
         return queryset
+
+    @action(detail=False, methods=['delete', 'post'], url_path='clear')
+    def clear(self, request):
+        """Delete all saved chat history for the authenticated user."""
+        deleted_count, _ = ChatHistory.objects.filter(user=request.user).delete()
+        return Response({'deleted': deleted_count}, status=status.HTTP_200_OK)
 
 
 class AskBotanistView(APIView):

@@ -257,3 +257,60 @@ class AnalyzePlantImageTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
         self.assertIn('HF_TOKEN', response.data['detail'])
+
+    @override_settings(
+        HF_ROUTER_URL='https://api.groq.com/openai/v1/chat/completions',
+        HF_TOKEN='test-token',
+        HF_VISION_MODEL='qwen/qwen3.8-27b',
+    )
+    @patch('config.hf_client.requests.post')
+    def test_analyze_with_authenticated_plant_saves_diagnosis_record(self, mock_post):
+        owner = User.objects.create_user(
+            username='scan_saver',
+            email='scan_saver@example.com',
+            password='StrongPassword!2026',
+        )
+        plant = Plant.objects.create(user=owner, plant_name='Jackfruit')
+        self.client.force_authenticate(user=owner)
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.raise_for_status.return_value = None
+        mock_response.json.return_value = {
+            'choices': [
+                {
+                    'message': {
+                        'content': json.dumps(
+                            {
+                                'plant_name': 'Jackfruit (Artocarpus heterophyllus)',
+                                'confidence': '91.5%',
+                                'health_status': 'Mild Leaf Spot ⚠️',
+                                'health_score': 74,
+                                'disease_name': 'Leaf Spot',
+                                'symptoms': 'Brown spots on older leaves.',
+                                'possible_causes': 'Fungal pathogen in high humidity.',
+                                'severity': 'moderate',
+                                'diagnosis': 'Visible circular brown lesions on lower foliage.',
+                                'qwen_advice': ['Prune affected leaves.', 'Improve airflow.'],
+                            }
+                        )
+                    }
+                }
+            ]
+        }
+        mock_post.return_value = mock_response
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                response = self.client.post(
+                    self.url,
+                    {'image': _make_test_image('jackfruit.png'), 'plant_id': plant.id},
+                    format='multipart',
+                )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        saved = Diagnosis.objects.filter(plant=plant).first()
+        self.assertIsNotNone(saved)
+        self.assertEqual(saved.disease_name, 'Leaf Spot')
+        self.assertEqual(saved.confidence_score, 91.5)
+        self.assertEqual(saved.severity, 'moderate')

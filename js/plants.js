@@ -267,12 +267,20 @@ window.PlantCarePlants = (() => {
     }
   }
 
+  function getEditingPlantId() {
+    return editingPlantId;
+  }
+
   return {
     getPlants,
     fetchPlants,
     createPlant,
     updatePlant,
     deletePlant,
+    createCareLog,
+    openPlantFormModal,
+    closePlantFormModal,
+    getEditingPlantId,
     renderGardenPlants,
     refreshPlantsAndNotify,
     initPlantEvents,
