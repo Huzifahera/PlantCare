@@ -21,12 +21,14 @@ document.addEventListener('DOMContentLoaded', () => {
     selectedDifficulty: 'All',
     selectedSunlight: 'All',
     selectedWatering: 'All',
+    selectedSort: 'featured',
     gardenSearch: '',
     gardenHealthFilter: 'All',
     myGarden: loadJsonStorage(STORAGE_KEYS.garden, []),
     localReminders: loadJsonStorage(STORAGE_KEYS.reminders, []),
     backendPlants: [],
     backendReminders: [],
+    backendCareLogs: [],
     chatMessages: loadJsonStorage(STORAGE_KEYS.chat, []),
     savedBookmarks: new Set(loadJsonStorage(STORAGE_KEYS.bookmarks, [])),
     activeScanSample: null,
@@ -63,9 +65,20 @@ document.addEventListener('DOMContentLoaded', () => {
   function formatSafeMarkdown(text) {
     const escaped = escapeHtml(text);
     return escaped
+      .split('\n')
+      .map((line) => {
+        if (/^###\s+/.test(line)) {
+          return `<strong>${line.replace(/^###\s+/, '')}</strong>`;
+        }
+        if (/^\s*[-*]\s+/.test(line)) {
+          return `• ${line.replace(/^\s*[-*]\s+/, '')}`;
+        }
+        return line;
+      })
+      .join('<br>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.*?)\*/g, '<em>$1</em>')
-      .replace(/\n/g, '<br>');
+      .replace(/\*([^\*\n]+)\*/g, '<em>$1</em>');
   }
 
   function isUserLoggedIn() {
@@ -137,6 +150,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (target === 'home') renderHomeDashboard();
     if (target === 'garden') renderMyGarden();
     if (target === 'calendar') renderCareCalendar();
+    if (target === 'settings') updateSettingsSummary();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -189,23 +203,73 @@ document.addEventListener('DOMContentLoaded', () => {
   // ----------------------------------------------------
   // Active Data Accessors (Backend when authenticated, Local when guest)
   // ----------------------------------------------------
+  function computeCareStreakDays(careHistory) {
+    if (!Array.isArray(careHistory) || careHistory.length === 0) return 0;
+    const uniqueDays = new Set(
+      careHistory
+        .map((c) => c.date || c.care_date)
+        .filter(Boolean)
+        .map((d) => new Date(d).toISOString().slice(0, 10))
+    );
+    return uniqueDays.size;
+  }
+
+  function computeDaysUntilWater(plant, careHistory, reminders) {
+    const wateringReminder = reminders
+      .filter(
+        (r) =>
+          !r.is_completed &&
+          String(r.plant) === String(plant.id) &&
+          String(r.reminder_type || '').toLowerCase() === 'watering'
+      )
+      .sort((a, b) => new Date(a.reminder_date) - new Date(b.reminder_date))[0];
+
+    if (wateringReminder) {
+      return daysUntil(wateringReminder.reminder_date);
+    }
+
+    const lastWaterLog = careHistory.find(
+      (c) => String(c.type || c.care_type || '').toLowerCase() === 'watering'
+    );
+    if (lastWaterLog) {
+      const daysSince = Math.floor(
+        (Date.now() - new Date(lastWaterLog.date || lastWaterLog.care_date).getTime()) /
+          (1000 * 60 * 60 * 24)
+      );
+      return 7 - Math.max(0, daysSince);
+    }
+
+    return plant.health_status === 'unhealthy' || plant.health_status === 'critical' ? 0 : null;
+  }
+
   function getActiveGardenPlants() {
     if (isUserLoggedIn()) {
-      return state.backendPlants.map((p) => ({
-        id: String(p.id),
-        isBackend: true,
-        plantName: p.plant_name,
-        scientificName: p.scientific_name || '',
-        plantType: p.plant_type || 'General',
-        location: p.location || 'Unspecified',
-        healthStatus: p.health_status || 'unknown',
-        image: window.PlantCareAPI.resolveMediaUrl(p.plant_image) || FALLBACK_PLANT_IMG,
-        waterFrequencyDays: 7,
-        daysUntilWater: p.health_status === 'unhealthy' || p.health_status === 'critical' ? 0 : 4,
-        streakDays: 1,
-        careHistory: [],
-        dateAdded: p.date_added,
-      }));
+      return state.backendPlants.map((p) => {
+        const careHistory = state.backendCareLogs
+          .filter((log) => String(log.plant) === String(p.id))
+          .sort((a, b) => new Date(b.care_date) - new Date(a.care_date))
+          .map((log) => ({
+            type: log.care_type,
+            date: log.care_date,
+            note: log.description || '',
+          }));
+
+        return {
+          id: String(p.id),
+          isBackend: true,
+          plantName: p.plant_name,
+          scientificName: p.scientific_name || '',
+          plantType: p.plant_type || 'General',
+          location: p.location || 'Unspecified',
+          healthStatus: p.health_status || 'unknown',
+          image: window.PlantCareAPI.resolveMediaUrl(p.plant_image) || FALLBACK_PLANT_IMG,
+          waterFrequencyDays: 7,
+          daysUntilWater: computeDaysUntilWater(p, careHistory, state.backendReminders),
+          streakDays: computeCareStreakDays(careHistory),
+          careHistory,
+          dateAdded: p.date_added,
+        };
+      });
     }
     return state.myGarden;
   }
@@ -217,26 +281,97 @@ document.addEventListener('DOMContentLoaded', () => {
     return state.localReminders;
   }
 
+  async function completeReminderById(id) {
+    const existing = getActiveReminders().find((r) => String(r.id) === String(id));
+    if (isUserLoggedIn() && window.PlantCareAPI) {
+      try {
+        if (window.PlantCareReminders) {
+          await window.PlantCareReminders.completeReminder(id);
+          state.backendReminders = await window.PlantCareReminders.fetchReminders();
+        } else {
+          await window.PlantCareAPI.apiRequest(`/api/reminders/${id}/complete/`, { method: 'POST' });
+          state.backendReminders = await window.PlantCareAPI.apiRequest('/api/reminders/', { method: 'GET' });
+        }
+        if (existing?.plant && window.PlantCarePlants) {
+          await window.PlantCarePlants.createCareLog(
+            Number(existing.plant),
+            existing.reminder_type || 'other',
+            existing.title || 'Completed scheduled care task'
+          );
+          state.backendCareLogs = await window.PlantCareAPI.apiRequest('/api/plants/care-logs/', { method: 'GET' });
+        }
+      } catch (err) {
+        showToast(err.message, '⚠️');
+        return false;
+      }
+    } else {
+      const item = state.localReminders.find((r) => String(r.id) === String(id));
+      if (item) {
+        item.is_completed = true;
+        item.updated_at = new Date().toISOString();
+      }
+      saveJsonStorage(STORAGE_KEYS.reminders, state.localReminders);
+      if (existing?.plant) {
+        await logGardenCare(String(existing.plant), existing.reminder_type || 'other', true);
+      }
+    }
+
+    renderCareCalendar();
+    renderMyGarden();
+    renderHomeDashboard();
+    showToast('Care task completed & logged!', '✅');
+    return true;
+  }
+
+  async function reopenReminderById(id) {
+    if (isUserLoggedIn() && window.PlantCareAPI) {
+      try {
+        if (window.PlantCareReminders) {
+          await window.PlantCareReminders.reopenReminder(id);
+          state.backendReminders = await window.PlantCareReminders.fetchReminders();
+        } else {
+          await window.PlantCareAPI.apiRequest(`/api/reminders/${id}/`, {
+            method: 'PATCH',
+            body: { is_completed: false },
+          });
+          state.backendReminders = await window.PlantCareAPI.apiRequest('/api/reminders/', { method: 'GET' });
+        }
+      } catch (err) {
+        showToast(err.message, '⚠️');
+        return;
+      }
+    } else {
+      const item = state.localReminders.find((r) => String(r.id) === String(id));
+      if (item) item.is_completed = false;
+      saveJsonStorage(STORAGE_KEYS.reminders, state.localReminders);
+    }
+
+    renderCareCalendar();
+    renderHomeDashboard();
+    showToast('Task moved back to pending.', '↩️');
+  }
+
   // ----------------------------------------------------
   // View 1: Home Dashboard (Real Computed Stats)
   // ----------------------------------------------------
   function renderHomeDashboard() {
     const plants = getActiveGardenPlants();
     const reminders = getActiveReminders();
-    const now = Date.now();
 
     const totalPlants = plants.length;
-    const attentionPlants = plants.filter(
+    const attentionPlantsList = plants.filter(
       (p) =>
         (typeof p.daysUntilWater === 'number' && p.daysUntilWater <= 0) ||
         p.healthStatus === 'unhealthy' ||
         p.healthStatus === 'critical'
-    ).length;
+    );
+    const attentionPlants = attentionPlantsList.length;
 
-    const upcomingTasks = reminders.filter(
-      (r) => !r.is_completed && new Date(r.reminder_date).getTime() >= now
-    ).length;
+    const pendingReminders = reminders
+      .filter((r) => !r.is_completed)
+      .sort((a, b) => new Date(a.reminder_date) - new Date(b.reminder_date));
 
+    const upcomingTasks = pendingReminders.length;
     const bestStreak = plants.reduce((max, p) => Math.max(max, p.streakDays || 0), 0);
 
     const setElText = (id, val) => {
@@ -257,12 +392,35 @@ document.addEventListener('DOMContentLoaded', () => {
           : 'All Plants Healthy'
     );
 
+    const sortedByRecent = [...plants].sort(
+      (a, b) => new Date(b.dateAdded || 0).getTime() - new Date(a.dateAdded || 0).getTime()
+    );
+
+    const featuredImgEl = document.getElementById('heroFeaturedPlant');
+    const featuredPlant = attentionPlantsList[0] || sortedByRecent[0] || null;
+    if (featuredImgEl) {
+      if (featuredPlant) {
+        featuredImgEl.src = featuredPlant.image || FALLBACK_PLANT_IMG;
+        featuredImgEl.alt = featuredPlant.nickname || featuredPlant.plantName || 'Garden Plant';
+      } else if (PLANT_DATABASE[0]) {
+        featuredImgEl.src = PLANT_DATABASE[0].image;
+        featuredImgEl.alt = PLANT_DATABASE[0].name;
+      }
+    }
+
+    setElText(
+      'heroOverviewSubtitle',
+      totalPlants === 0
+        ? 'Add your first plant to start tracking care'
+        : `${totalPlants} plant${totalPlants === 1 ? '' : 's'} tracked • ${upcomingTasks} pending task${upcomingTasks === 1 ? '' : 's'}`
+    );
+
     const recentEl = document.getElementById('homeRecentPlantsList');
     if (recentEl) {
-      if (plants.length === 0) {
+      if (sortedByRecent.length === 0) {
         recentEl.innerHTML = `<p style="color:var(--text-muted); font-size:0.88rem;">Your garden is empty. Add plants from the Encyclopedia or My Garden.</p>`;
       } else {
-        recentEl.innerHTML = plants
+        recentEl.innerHTML = sortedByRecent
           .slice(0, 4)
           .map(
             (p) => `
@@ -271,19 +429,22 @@ document.addEventListener('DOMContentLoaded', () => {
               <strong>${escapeHtml(p.nickname || p.plantName)}</strong>
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(p.location || 'Garden')}</div>
             </div>
-            <button type="button" class="btn-glass btn-leaf-sm" data-nav-target="garden">View</button>
+            <button type="button" class="btn-glass btn-leaf-sm" data-home-open-garden-plant="${escapeHtml(p.id)}">View</button>
           </div>`
           )
           .join('');
+
+        recentEl.querySelectorAll('[data-home-open-garden-plant]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            openGardenPlantDetail(btn.getAttribute('data-home-open-garden-plant'));
+          });
+        });
       }
     }
 
     const upcomingEl = document.getElementById('homeUpcomingCareList');
     if (upcomingEl) {
-      const pending = reminders
-        .filter((r) => !r.is_completed)
-        .sort((a, b) => new Date(a.reminder_date) - new Date(b.reminder_date))
-        .slice(0, 4);
+      const pending = pendingReminders.slice(0, 4);
 
       if (pending.length === 0) {
         upcomingEl.innerHTML = `<p style="color:var(--text-muted); font-size:0.88rem;">No pending care tasks. Schedule watering or fertilizing in Care Calendar.</p>`;
@@ -296,16 +457,36 @@ document.addEventListener('DOMContentLoaded', () => {
               <strong>${escapeHtml(r.title)}</strong>
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(r.plant_name || 'Plant')} • ${new Date(r.reminder_date).toLocaleDateString()}</div>
             </div>
-            <span class="pc-type-pill">${escapeHtml(r.reminder_type)}</span>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span class="pc-type-pill">${escapeHtml(r.reminder_type)}</span>
+              <button type="button" class="btn-glass btn-leaf-sm" data-home-complete-reminder="${escapeHtml(String(r.id))}" title="Mark task complete">Done</button>
+            </div>
           </div>`
           )
           .join('');
+
+        upcomingEl.querySelectorAll('[data-home-complete-reminder]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            completeReminderById(btn.getAttribute('data-home-complete-reminder'));
+          });
+        });
       }
     }
 
     const recEl = document.getElementById('homeRecommendedPlantsList');
     if (recEl) {
-      recEl.innerHTML = PLANT_DATABASE.slice(0, 3)
+      const activeNames = new Set(plants.map((p) => (p.plantName || '').toLowerCase()));
+      const activeIds = new Set(plants.map((p) => p.plantId).filter(Boolean));
+      const notInGarden = PLANT_DATABASE.filter(
+        (p) => !activeIds.has(p.id) && !activeNames.has(p.name.toLowerCase())
+      );
+      const pool = notInGarden.length > 0 ? notInGarden : PLANT_DATABASE;
+      const prioritized = [
+        ...pool.filter((p) => state.savedBookmarks.has(p.id)),
+        ...pool.filter((p) => !state.savedBookmarks.has(p.id)),
+      ].slice(0, 3);
+
+      recEl.innerHTML = prioritized
         .map(
           (p) => `
         <div class="home-list-item">
@@ -337,7 +518,37 @@ document.addEventListener('DOMContentLoaded', () => {
   const filterDifficultyEl = document.getElementById('filterDifficulty');
   const filterSunlightEl = document.getElementById('filterSunlight');
   const filterWateringEl = document.getElementById('filterWatering');
+  const sortEncyclopediaEl = document.getElementById('sortEncyclopedia');
+  const encyclopediaResultsCountEl = document.getElementById('encyclopediaResultsCount');
   const resetFiltersBtn = document.getElementById('resetEncyclopediaFiltersBtn');
+
+  function isPlantInGarden(plant, activePlants = getActiveGardenPlants()) {
+    if (!plant) return false;
+    return activePlants.some(
+      (g) => g.plantId === plant.id || (g.plantName || '').toLowerCase() === plant.name.toLowerCase()
+    );
+  }
+
+  function resetEncyclopediaFilters() {
+    state.searchQuery = '';
+    state.selectedCategory = 'All';
+    state.selectedDifficulty = 'All';
+    state.selectedSunlight = 'All';
+    state.selectedWatering = 'All';
+    state.selectedSort = 'featured';
+    if (heroSearchInput) heroSearchInput.value = '';
+    if (gallerySearchInput) gallerySearchInput.value = '';
+    if (filterDifficultyEl) filterDifficultyEl.value = 'All';
+    if (filterSunlightEl) filterSunlightEl.value = 'All';
+    if (filterWateringEl) filterWateringEl.value = 'All';
+    if (sortEncyclopediaEl) sortEncyclopediaEl.value = 'featured';
+    document.querySelectorAll('.filter-chip[data-filter]').forEach((c) => {
+      c.classList.remove('active');
+    });
+    updateSearchClearUI();
+    syncCategoryTabUI();
+    renderPlantGallery();
+  }
 
   function renderPlantGallery() {
     if (!plantGridEl) return;
@@ -348,7 +559,8 @@ document.addEventListener('DOMContentLoaded', () => {
         !query ||
         plant.name.toLowerCase().includes(query) ||
         plant.scientificName.toLowerCase().includes(query) ||
-        plant.description.toLowerCase().includes(query);
+        plant.description.toLowerCase().includes(query) ||
+        (plant.family || '').toLowerCase().includes(query);
 
       let matchesCategory = true;
       const cat = (state.selectedCategory || 'All').toLowerCase();
@@ -359,11 +571,11 @@ document.addEventListener('DOMContentLoaded', () => {
       } else if (cat === 'flowering') {
         matchesCategory = plant.category.toLowerCase() === 'flowering' || (plant.badge && plant.badge.toLowerCase().includes('flower'));
       } else if (cat === 'low light') {
-        matchesCategory = plant.sunlightGroup === 'low' || plant.light.toLowerCase().includes('low') || (plant.badge && plant.badge.toLowerCase().includes('shade'));
+        matchesCategory = Boolean(plant.lowLight) || (plant.sunlightGroup || '').toLowerCase() === 'low';
       } else if (cat === 'air purifier') {
-        matchesCategory = (plant.badge && plant.badge.toLowerCase().includes('purifier')) || plant.id === 'snake-plant' || plant.id === 'peace-lily';
+        matchesCategory = Boolean(plant.airPurifier);
       } else if (cat === 'fast growing') {
-        matchesCategory = (plant.badge && plant.badge.toLowerCase().includes('fast')) || plant.category.toLowerCase() === 'herbs';
+        matchesCategory = Boolean(plant.fastGrowing);
       } else if (cat !== 'all') {
         matchesCategory = plant.category.toLowerCase() === cat;
       }
@@ -372,7 +584,8 @@ document.addEventListener('DOMContentLoaded', () => {
         state.selectedDifficulty === 'All' || plant.difficulty === state.selectedDifficulty;
 
       const matchesSunlight =
-        state.selectedSunlight === 'All' || plant.sunlightGroup === state.selectedSunlight;
+        state.selectedSunlight === 'All' ||
+        (plant.sunlightGroup || '').toLowerCase() === state.selectedSunlight.toLowerCase();
 
       let matchesWatering = true;
       if (state.selectedWatering === 'frequent') matchesWatering = plant.waterFrequencyDays <= 4;
@@ -383,12 +596,33 @@ document.addEventListener('DOMContentLoaded', () => {
       return matchesSearch && matchesCategory && matchesDifficulty && matchesSunlight && matchesWatering;
     });
 
+    const difficultyRank = { 'Very Easy': 1, Easy: 2, Moderate: 3 };
+    if (state.selectedSort === 'name_asc') {
+      filtered.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (state.selectedSort === 'water_freq') {
+      filtered.sort((a, b) => a.waterFrequencyDays - b.waterFrequencyDays);
+    } else if (state.selectedSort === 'difficulty') {
+      filtered.sort((a, b) => (difficultyRank[a.difficulty] || 99) - (difficultyRank[b.difficulty] || 99));
+    }
+
+    if (encyclopediaResultsCountEl) {
+      encyclopediaResultsCountEl.textContent = `Showing ${filtered.length} of ${PLANT_DATABASE.length} species`;
+    }
+
     if (filtered.length === 0) {
+      const rawQuery = state.searchQuery.trim();
+      const askAiEmptyBtn = rawQuery
+        ? `<button type="button" class="btn-leaf btn-leaf-sm" data-action="askBotanistQuery" data-query="${escapeHtml(rawQuery)}"><i class="fa-solid fa-wand-magic-sparkles"></i> Ask AI Botanist about "${escapeHtml(rawQuery)}"</button>`
+        : '';
       plantGridEl.innerHTML = `
         <div style="grid-column: 1 / -1; text-align: center; padding: 40px 20px; color: var(--text-muted);">
           <i class="fa-solid fa-leaf" style="font-size: 2.5rem; color: var(--leaf-green-400); margin-bottom: 12px; display: block;"></i>
           <h3>No matching plants found</h3>
-          <p style="margin-top: 6px;">Try clearing your search query or adjusting the category, sunlight, and watering filters.</p>
+          <p style="margin-top: 6px; margin-bottom: 16px;">Try clearing your search query or adjusting the category, sunlight, and watering filters.</p>
+          <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+            ${askAiEmptyBtn}
+            <button type="button" class="btn-glass btn-leaf-sm" data-action="resetFilters"><i class="fa-solid fa-rotate-left"></i> Reset All Filters</button>
+          </div>
         </div>
       `;
       return;
@@ -399,14 +633,12 @@ document.addEventListener('DOMContentLoaded', () => {
     plantGridEl.innerHTML = filtered
       .map((plant) => {
         const isSaved = state.savedBookmarks.has(plant.id);
-        const isInGarden = activePlants.some(
-          (g) => g.plantId === plant.id || g.plantName.toLowerCase() === plant.name.toLowerCase()
-        );
+        const isInGarden = isPlantInGarden(plant, activePlants);
 
         return `
         <article class="glass-card plant-card" data-plant-id="${plant.id}">
           <div class="plant-card-media">
-            <img src="${plant.image}" alt="${escapeHtml(plant.name)}" loading="lazy">
+            <img src="${plant.image}" alt="${escapeHtml(plant.name)}" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_PLANT_IMG}';">
             <span class="plant-badge-top">${escapeHtml(plant.badge)}</span>
             <button type="button" class="plant-bookmark-btn ${isSaved ? 'saved' : ''}" data-action="bookmark" data-id="${plant.id}" aria-label="Toggle favorite">
               <i class="${isSaved ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
@@ -470,7 +702,13 @@ document.addEventListener('DOMContentLoaded', () => {
       renderPlantGallery();
     });
     heroSearchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') navigateTo('encyclopedia');
+      if (e.key === 'Enter') {
+        state.searchQuery = heroSearchInput.value;
+        if (gallerySearchInput) gallerySearchInput.value = state.searchQuery;
+        updateSearchClearUI();
+        renderPlantGallery();
+        navigateTo('encyclopedia');
+      }
       if (e.key === 'Escape') {
         heroSearchInput.value = '';
         state.searchQuery = '';
@@ -493,7 +731,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (heroSearchBtn) {
-    heroSearchBtn.addEventListener('click', () => navigateTo('encyclopedia'));
+    heroSearchBtn.addEventListener('click', () => {
+      if (heroSearchInput) {
+        state.searchQuery = heroSearchInput.value;
+        if (gallerySearchInput) gallerySearchInput.value = state.searchQuery;
+      }
+      updateSearchClearUI();
+      renderPlantGallery();
+      navigateTo('encyclopedia');
+    });
   }
 
   if (gallerySearchInput) {
@@ -566,21 +812,14 @@ document.addEventListener('DOMContentLoaded', () => {
       renderPlantGallery();
     });
   }
-  if (resetFiltersBtn) {
-    resetFiltersBtn.addEventListener('click', () => {
-      state.searchQuery = '';
-      state.selectedCategory = 'All';
-      state.selectedDifficulty = 'All';
-      state.selectedSunlight = 'All';
-      state.selectedWatering = 'All';
-      if (heroSearchInput) heroSearchInput.value = '';
-      if (gallerySearchInput) gallerySearchInput.value = '';
-      if (filterDifficultyEl) filterDifficultyEl.value = 'All';
-      if (filterSunlightEl) filterSunlightEl.value = 'All';
-      if (filterWateringEl) filterWateringEl.value = 'All';
-      syncCategoryTabUI();
+  if (sortEncyclopediaEl) {
+    sortEncyclopediaEl.addEventListener('change', (e) => {
+      state.selectedSort = e.target.value;
       renderPlantGallery();
     });
+  }
+  if (resetFiltersBtn) {
+    resetFiltersBtn.addEventListener('click', resetEncyclopediaFilters);
   }
 
   // Encyclopedia Card Actions
@@ -590,6 +829,20 @@ document.addEventListener('DOMContentLoaded', () => {
       const detailsBtn = e.target.closest('[data-action="viewDetails"]');
       const addGardenBtn = e.target.closest('[data-action="addToGarden"]');
       const askAiBtn = e.target.closest('[data-action="askAiAbout"]');
+      const resetEmptyBtn = e.target.closest('[data-action="resetFilters"]');
+      const askQueryBtn = e.target.closest('[data-action="askBotanistQuery"]');
+
+      if (resetEmptyBtn) {
+        resetEncyclopediaFilters();
+        return;
+      }
+
+      if (askQueryBtn) {
+        const q = askQueryBtn.getAttribute('data-query');
+        navigateTo('botanist');
+        if (q) handleUserChatMessage(`Give me a complete botanical care guide for growing ${q}.`);
+        return;
+      }
 
       if (bookmarkBtn) {
         const id = bookmarkBtn.getAttribute('data-id');
@@ -602,6 +855,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         saveJsonStorage(STORAGE_KEYS.bookmarks, [...state.savedBookmarks]);
         renderPlantGallery();
+        renderHomeDashboard();
         return;
       }
 
@@ -612,7 +866,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (addGardenBtn) {
         const plant = PLANT_DATABASE.find((p) => p.id === addGardenBtn.getAttribute('data-id'));
-        if (plant) await addPlantToGarden(plant);
+        if (plant) {
+          if (isPlantInGarden(plant)) {
+            showToast(`${plant.name} is already in My Garden.`, '🌿');
+            navigateTo('garden');
+          } else {
+            await addPlantToGarden(plant);
+          }
+        }
         return;
       }
 
@@ -649,6 +910,15 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('modalFertilizer').textContent = plant.fertilizer;
     document.getElementById('modalCareTip').textContent = `${plant.propagation}. ${plant.careTip}`;
     document.getElementById('modalProblems').textContent = plant.commonProblems;
+
+    const modalAddBtn = document.getElementById('modalAddGardenBtn');
+    if (modalAddBtn) {
+      const inGarden = isPlantInGarden(plant);
+      modalAddBtn.innerHTML = inGarden
+        ? '<i class="fa-solid fa-check"></i> In My Garden'
+        : '<i class="fa-solid fa-plus"></i> Add To My Garden';
+    }
+
     plantModal.classList.add('active');
   }
 
@@ -661,9 +931,22 @@ document.addEventListener('DOMContentLoaded', () => {
   plantModal?.addEventListener('click', (e) => {
     if (e.target === plantModal) closePlantModal();
   });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && plantModal?.classList.contains('active')) {
+      closePlantModal();
+    }
+  });
   document.getElementById('modalAddGardenBtn')?.addEventListener('click', async () => {
     const plant = PLANT_DATABASE.find((p) => p.id === activeModalPlantId);
-    if (plant) await addPlantToGarden(plant);
+    if (plant) {
+      if (isPlantInGarden(plant)) {
+        closePlantModal();
+        showToast(`${plant.name} is already in My Garden.`, '🌿');
+        navigateTo('garden');
+        return;
+      }
+      await addPlantToGarden(plant);
+    }
     closePlantModal();
   });
   document.getElementById('modalAskAiBtn')?.addEventListener('click', () => {
@@ -688,20 +971,27 @@ document.addEventListener('DOMContentLoaded', () => {
   const scanLaserEl = document.getElementById('scanLaser');
   const fileUploadInput = document.getElementById('plantPhotoUpload');
   const triggerScanBtn = document.getElementById('triggerScanBtn');
-  const sampleThumbsContainer = document.getElementById('sampleThumbsContainer');
+  const scannerDropZone = document.getElementById('scannerDropZone');
+  const scanPlantSelectEl = document.getElementById('scanPlantSelect');
+
+  const SCANNER_PLACEHOLDER_IMG =
+    "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 500'><rect width='800' height='500' fill='%23eef7ee'/><circle cx='400' cy='210' r='70' fill='%23d7eed7'/><path d='M400 155c28 32 34 78 0 110-34-32-28-78 0-110zm0 110c-36-18-68 6-68 38 32 10 56-6 68-38zm0 0c36-18 68 6 68 38-32 10-56-6-68-38z' fill='%2357ad45'/><text x='400' y='355' text-anchor='middle' font-family='sans-serif' font-size='22' font-weight='600' fill='%23134e38'>Drop or Upload a Plant Photo</text><text x='400' y='388' text-anchor='middle' font-family='sans-serif' font-size='15' fill='%234a6b5d'>JPEG, PNG, WEBP, or GIF up to 10 MB</text></svg>";
 
   const INITIAL_SCANNER_STATE = {
     id: null,
     isAnalyzed: false,
     title: 'Ready to Scan',
-    image: 'https://images.unsplash.com/photo-1614594975525-e45190c55d0b?auto=format&fit=crop&w=800&q=80',
+    image: SCANNER_PLACEHOLDER_IMG,
     plantName: 'Upload or Capture a Photo',
     confidence: 'Ready',
     uncertaintyNote: 'Visual AI analysis is assistive. Root-level issues, soil pathogens, and microscopic pests cannot be confirmed from a photo alone.',
     healthStatus: 'Awaiting Plant Photo 🌿',
     healthScore: 0,
+    diseaseName: '',
+    severity: 'unknown',
     diagnosis: 'Select or capture a clear photo of leaves, stems, flowers, or fruit above. The hosted Vision AI model will analyze species, visual health, and care advice.',
-    symptoms: 'No photo selected yet.',
+    symptoms: '',
+    possibleCauses: '',
     qwenAdvice: [
       'Take photos in bright, natural light without harsh shadows.',
       'Frame both affected leaves and healthy parts for contrast.',
@@ -714,19 +1004,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.uploadedFile = null;
     if (fileUploadInput) fileUploadInput.value = '';
     if (clearScanImageBtn) clearScanImageBtn.style.display = 'none';
-    document.querySelectorAll('.sample-thumb-btn').forEach((b) => b.classList.remove('active'));
     applyScanData(INITIAL_SCANNER_STATE);
-  }
-
-  function renderSampleThumbnails() {
-    if (!sampleThumbsContainer) return;
-    sampleThumbsContainer.innerHTML = SCAN_SAMPLES.map(
-      (sample) => `
-      <button type="button" class="sample-thumb-btn" data-sample-id="${sample.id}">
-        <img src="${sample.image}" alt="${escapeHtml(sample.title)}">
-        <span>${escapeHtml(sample.title)}</span>
-      </button>`
-    ).join('');
   }
 
   function applyScanData(sampleData) {
@@ -738,9 +1016,28 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('scanConfidence').textContent = sampleData.confidence || '—';
     document.getElementById('scanHealthStatus').textContent = sampleData.healthStatus || 'Assessed';
     document.getElementById('scanDiagnosis').textContent = sampleData.diagnosis || '';
+
+    const diseaseMetaEl = document.getElementById('scanDiseaseMeta');
+    if (diseaseMetaEl) {
+      if (sampleData.diseaseName && sampleData.diseaseName !== 'Unknown') {
+        const sev = sampleData.severity && sampleData.severity !== 'unknown' ? ` (${sampleData.severity} severity)` : '';
+        diseaseMetaEl.textContent = `Condition: ${sampleData.diseaseName}${sev}`;
+      } else {
+        diseaseMetaEl.textContent = '';
+      }
+    }
+
     document.getElementById('scanSymptoms').textContent = sampleData.symptoms
       ? `Observed symptoms: ${sampleData.symptoms}`
       : '';
+
+    const causesEl = document.getElementById('scanPossibleCauses');
+    if (causesEl) {
+      causesEl.textContent =
+        sampleData.possibleCauses && sampleData.possibleCauses !== 'N/A'
+          ? `Possible causes: ${sampleData.possibleCauses}`
+          : '';
+    }
 
     const uncertaintyEl = document.getElementById('scanUncertaintyNote');
     if (uncertaintyEl && sampleData.uncertaintyNote) {
@@ -772,10 +1069,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const formData = new FormData();
     formData.append('image', file);
+    if (scanPlantSelectEl && scanPlantSelectEl.value) {
+      formData.append('plant_id', scanPlantSelectEl.value);
+    }
+
+    const headers = {};
+    const token = window.PlantCareAPI?.getAccessToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
 
     try {
       const response = await fetch(DIAGNOSIS_API_URL, {
         method: 'POST',
+        headers,
         body: formData,
       });
       const data = await response.json().catch(() => ({}));
@@ -794,8 +1099,11 @@ document.addEventListener('DOMContentLoaded', () => {
         uncertaintyNote: data.uncertainty_note,
         healthStatus: data.health_status || 'Assessed 🌿',
         healthScore: data.health_score ?? 85,
+        diseaseName: data.disease_name || '',
+        severity: data.severity || 'unknown',
         diagnosis: data.diagnosis || 'Visual analysis complete.',
         symptoms: data.symptoms || '',
+        possibleCauses: data.possible_causes || '',
         qwenAdvice: Array.isArray(data.qwen_advice) ? data.qwen_advice : [],
       });
       showToast(`Identified: ${data.plant_name}`, '✨');
@@ -807,6 +1115,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       applyScanData({
         id: 'error-' + Date.now(),
+        isAnalyzed: false,
         title: file.name,
         image: previewUrl,
         plantName: 'Analysis Unavailable',
@@ -814,11 +1123,14 @@ document.addEventListener('DOMContentLoaded', () => {
         uncertaintyNote: 'No diagnosis was generated because the hosted Vision AI request failed.',
         healthStatus: 'AI Request Failed ⚠️',
         healthScore: 0,
+        diseaseName: '',
+        severity: 'unknown',
         diagnosis: message,
         symptoms: '',
+        possibleCauses: '',
         qwenAdvice: [
           'Verify the Django backend is running on http://127.0.0.1:8000.',
-          'Verify HF_TOKEN is configured in backend/.env with Inference Providers permission.',
+          'Verify your AI API key (HF_TOKEN) is configured in backend/.env.',
         ],
       });
       showToast(message, '⚠️');
@@ -884,13 +1196,23 @@ document.addEventListener('DOMContentLoaded', () => {
     );
   });
 
-  fileUploadInput?.addEventListener('change', (e) => {
-    const file = e.target.files && e.target.files[0];
+  const ALLOWED_SCAN_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+  const MAX_SCAN_FILE_BYTES = 10 * 1024 * 1024;
+
+  function handleSelectedScanFile(file) {
     if (!file) return;
+    if (file.type && !ALLOWED_SCAN_TYPES.has(file.type.toLowerCase())) {
+      showToast('Unsupported image format. Please choose JPEG, PNG, WEBP, or GIF.', '⚠️');
+      return;
+    }
+    if (file.size > MAX_SCAN_FILE_BYTES) {
+      showToast('Image file size must be 10 MB or smaller.', '⚠️');
+      return;
+    }
+
     stopCamera();
     state.uploadedFile = file;
     if (clearScanImageBtn) clearScanImageBtn.style.display = 'inline-flex';
-    document.querySelectorAll('.sample-thumb-btn').forEach((b) => b.classList.remove('active'));
 
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -898,29 +1220,34 @@ document.addEventListener('DOMContentLoaded', () => {
       analyzeUploadedImage(file, ev.target.result);
     };
     reader.readAsDataURL(file);
+  }
+
+  fileUploadInput?.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    handleSelectedScanFile(file);
   });
+
+  if (scannerDropZone) {
+    ['dragenter', 'dragover'].forEach((evt) => {
+      scannerDropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        scannerDropZone.style.outline = '2px dashed var(--leaf-green-500)';
+      });
+    });
+    ['dragleave', 'drop'].forEach((evt) => {
+      scannerDropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        scannerDropZone.style.outline = '';
+      });
+    });
+    scannerDropZone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      handleSelectedScanFile(file);
+    });
+  }
 
   clearScanImageBtn?.addEventListener('click', () => {
     resetScannerToReadyState();
-  });
-
-  sampleThumbsContainer?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.sample-thumb-btn');
-    if (!btn) return;
-    const found = SCAN_SAMPLES.find((s) => s.id === btn.getAttribute('data-sample-id'));
-    if (!found) return;
-    stopCamera();
-    state.uploadedFile = null;
-    if (clearScanImageBtn) clearScanImageBtn.style.display = 'inline-flex';
-    document.querySelectorAll('.sample-thumb-btn').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    applyScanData({
-      ...found,
-      isAnalyzed: false,
-      confidence: 'Reference Sample (Offline)',
-      uncertaintyNote: 'Pre-loaded reference preview. Upload or capture your own photo above to execute live Vision AI.',
-    });
-    showToast('Loaded reference sample. Upload your own photo to run live Vision AI.', 'ℹ️');
   });
 
   triggerScanBtn?.addEventListener('click', () => {
@@ -931,6 +1258,16 @@ document.addEventListener('DOMContentLoaded', () => {
       fileUploadInput?.click();
     }
   });
+
+  function mapSeverityToGardenHealth(severity, healthScore) {
+    const sev = String(severity || '').toLowerCase();
+    if (sev === 'critical') return 'critical';
+    if (sev === 'high') return 'unhealthy';
+    if (sev === 'moderate') return 'moderate';
+    if (sev === 'low') return 'healthy';
+    if (typeof healthScore === 'number' && healthScore < 50) return 'unhealthy';
+    return 'healthy';
+  }
 
   document.getElementById('addScannedToGardenBtn')?.addEventListener('click', async () => {
     const sample = state.activeScanSample;
@@ -946,6 +1283,8 @@ document.addEventListener('DOMContentLoaded', () => {
       scientificName: sciName,
       category: 'Scanned',
       image: sample.image,
+      imageFile: state.uploadedFile || null,
+      healthStatus: mapSeverityToGardenHealth(sample.severity, sample.healthScore),
       waterFrequencyDays: 7,
       healthScore: sample.healthScore || 85,
     });
@@ -953,8 +1292,13 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('askBotanistFromScanBtn')?.addEventListener('click', () => {
-    const plantName = document.getElementById('scanPlantName')?.textContent || 'my plant';
-    const diag = document.getElementById('scanDiagnosis')?.textContent || '';
+    const sample = state.activeScanSample;
+    if (!sample || !sample.isAnalyzed || sample.plantName === 'Analysis Unavailable') {
+      showToast('Please upload and analyze a plant photo first.', '⚠️');
+      return;
+    }
+    const plantName = sample.plantName || 'my plant';
+    const diag = sample.diagnosis || '';
     navigateTo('botanist');
     handleUserChatMessage(`I scanned ${plantName}. Visual assessment: "${diag}". What next steps do you recommend?`);
   });
@@ -967,16 +1311,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const gardenHealthFilter = document.getElementById('gardenHealthFilter');
 
   async function addPlantToGarden(plant) {
+    const resolvedHealth = plant.healthStatus || 'healthy';
     if (isUserLoggedIn() && window.PlantCarePlants) {
       try {
         const fd = new FormData();
         fd.append('plant_name', plant.name);
         if (plant.scientificName) fd.append('scientific_name', plant.scientificName);
         if (plant.category) fd.append('plant_type', plant.category);
+        if (plant.imageFile) fd.append('plant_image', plant.imageFile);
         fd.append('location', 'Home Garden');
-        fd.append('health_status', 'healthy');
+        fd.append('health_status', resolvedHealth);
         await window.PlantCarePlants.createPlant(fd);
         state.backendPlants = await window.PlantCarePlants.fetchPlants();
+        populateReminderPlantSelects();
         renderMyGarden();
         renderPlantGallery();
         renderHomeDashboard();
@@ -999,7 +1346,7 @@ document.addEventListener('DOMContentLoaded', () => {
       plantType: plant.category || 'Garden',
       image: plant.image || FALLBACK_PLANT_IMG,
       location: 'Indoor / Patio',
-      healthStatus: 'healthy',
+      healthStatus: resolvedHealth,
       waterFrequencyDays: freq,
       lastWateredAt: now.toISOString(),
       nextWaterDueAt: nextDue.toISOString(),
@@ -1041,7 +1388,9 @@ document.addEventListener('DOMContentLoaded', () => {
         (p.nickname || p.plantName).toLowerCase().includes(q) ||
         (p.location || '').toLowerCase().includes(q);
       const needsWater = p.isBackend
-        ? p.healthStatus === 'unhealthy' || p.healthStatus === 'critical'
+        ? (typeof p.daysUntilWater === 'number' && p.daysUntilWater <= 0) ||
+          p.healthStatus === 'unhealthy' ||
+          p.healthStatus === 'critical'
         : daysUntil(p.nextWaterDueAt) <= 0;
 
       if (state.gardenHealthFilter === 'needs_water') return matchesQ && needsWater;
@@ -1063,13 +1412,21 @@ document.addEventListener('DOMContentLoaded', () => {
       .map((item) => {
         const remaining = item.isBackend ? item.daysUntilWater : daysUntil(item.nextWaterDueAt);
         const freq = item.waterFrequencyDays || 7;
-        const pct = Math.max(8, Math.min(100, Math.round(((freq - Math.max(0, remaining)) / freq) * 100)));
-        const waterLabel = remaining <= 0 ? 'Water Due Today' : `Water in ${remaining}d`;
+        const pct =
+          typeof remaining === 'number'
+            ? Math.max(8, Math.min(100, Math.round(((freq - Math.max(0, remaining)) / freq) * 100)))
+            : 25;
+        const waterLabel =
+          typeof remaining === 'number'
+            ? remaining <= 0
+              ? 'Water Due Today'
+              : `Water in ${remaining}d`
+            : 'No water log yet';
 
         return `
         <div class="glass-card garden-plant-item" data-garden-id="${item.id}">
           <div class="garden-plant-thumb">
-            <img src="${item.image || FALLBACK_PLANT_IMG}" alt="${escapeHtml(item.nickname || item.plantName)}">
+            <img src="${item.image || FALLBACK_PLANT_IMG}" alt="${escapeHtml(item.nickname || item.plantName)}" onerror="this.onerror=null;this.src='${FALLBACK_PLANT_IMG}';">
           </div>
           <div class="garden-plant-details">
             <h4>${escapeHtml(item.nickname || item.plantName)}</h4>
@@ -1077,7 +1434,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="water-status-bar">
               <div class="water-status-labels">
                 <span>${waterLabel}</span>
-                <span>Streak: ${item.streakDays || 1}d 🔥</span>
+                <span>Streak: ${item.streakDays ?? 0}d 🔥</span>
               </div>
               <div class="water-progress-bg">
                 <div class="water-progress-fill" style="width: ${pct}%;"></div>
@@ -1109,10 +1466,15 @@ document.addEventListener('DOMContentLoaded', () => {
     renderMyGarden();
   });
 
-  async function logGardenCare(plantId, careType = 'watering') {
+  async function logGardenCare(plantId, careType = 'watering', silent = false) {
     if (isUserLoggedIn() && window.PlantCarePlants) {
       await window.PlantCarePlants.createCareLog(Number(plantId), careType, `Logged ${careType} from PlantCare`);
-      showToast(`Logged ${careType} to your account!`, '💧');
+      if (window.PlantCareAPI) {
+        state.backendCareLogs = await window.PlantCareAPI.apiRequest('/api/plants/care-logs/', { method: 'GET' });
+      }
+      renderMyGarden();
+      renderHomeDashboard();
+      if (!silent) showToast(`Logged ${careType} to your account!`, '💧');
       return;
     }
 
@@ -1134,7 +1496,7 @@ document.addEventListener('DOMContentLoaded', () => {
     saveJsonStorage(STORAGE_KEYS.garden, state.myGarden);
     renderMyGarden();
     renderHomeDashboard();
-    showToast(`Logged ${careType} for ${item.nickname || item.plantName}!`, '💧');
+    if (!silent) showToast(`Logged ${careType} for ${item.nickname || item.plantName}!`, '💧');
   }
 
   gardenGridEl?.addEventListener('click', async (e) => {
@@ -1156,17 +1518,32 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
           await window.PlantCarePlants.deletePlant(Number(id));
           state.backendPlants = await window.PlantCarePlants.fetchPlants();
+          if (window.PlantCareAPI) {
+            const [reminders, careLogs] = await Promise.all([
+              window.PlantCareAPI.apiRequest('/api/reminders/', { method: 'GET' }),
+              window.PlantCareAPI.apiRequest('/api/plants/care-logs/', { method: 'GET' }),
+            ]);
+            state.backendReminders = Array.isArray(reminders) ? reminders : [];
+            state.backendCareLogs = Array.isArray(careLogs) ? careLogs : [];
+          }
+          populateReminderPlantSelects();
           renderMyGarden();
+          renderPlantGallery();
+          renderCareCalendar();
           renderHomeDashboard();
+          updateSettingsSummary();
           showToast('Plant deleted.', '🗑️');
         } catch (err) {
           showToast(err.message, '⚠️');
         }
       } else {
         state.myGarden = state.myGarden.filter((g) => g.id !== id);
+        state.localReminders = state.localReminders.filter((r) => String(r.plant) !== String(id));
         saveJsonStorage(STORAGE_KEYS.garden, state.myGarden);
+        saveJsonStorage(STORAGE_KEYS.reminders, state.localReminders);
         renderMyGarden();
         renderPlantGallery();
+        renderCareCalendar();
         renderHomeDashboard();
         populateReminderPlantSelects();
         showToast('Plant removed from garden.', '🗑️');
@@ -1281,53 +1658,106 @@ document.addEventListener('DOMContentLoaded', () => {
     plantFormModal?.classList.remove('active');
   });
 
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve) => {
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => resolve(ev.target.result);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+  }
+
   plantForm?.addEventListener('submit', async (e) => {
-    if (isUserLoggedIn()) return; // handled by js/plants.js
     e.preventDefault();
-    e.stopImmediatePropagation();
+    const errorBox = document.getElementById('plantFormErrorMsg');
+    if (errorBox) errorBox.textContent = '';
 
     const name = document.getElementById('plantNameInput').value.trim();
     if (!name) return;
+    const scientific = document.getElementById('plantScientificInput').value.trim();
+    const plantType = document.getElementById('plantTypeInput').value.trim() || 'Garden';
+    const location = document.getElementById('plantLocationInput').value.trim() || 'Garden';
+    const healthStatus = document.getElementById('plantHealthStatusInput').value;
     const freq = Math.max(1, Number(document.getElementById('plantWaterFreqInput').value) || 7);
-    const now = new Date();
+    const imageFile = document.getElementById('plantImageInput')?.files?.[0] || null;
 
-    if (state.editingLocalPlantId) {
-      const target = state.myGarden.find((p) => p.id === state.editingLocalPlantId);
-      if (target) {
-        target.plantName = name;
-        target.nickname = name;
-        target.scientificName = document.getElementById('plantScientificInput').value.trim();
-        target.plantType = document.getElementById('plantTypeInput').value.trim() || 'Garden';
-        target.location = document.getElementById('plantLocationInput').value.trim() || 'Garden';
-        target.healthStatus = document.getElementById('plantHealthStatusInput').value;
-        target.waterFrequencyDays = freq;
+    if (isUserLoggedIn() && window.PlantCarePlants) {
+      const submitBtn = plantForm.querySelector('button[type="submit"]');
+      const fd = new FormData();
+      fd.append('plant_name', name);
+      fd.append('scientific_name', scientific);
+      fd.append('plant_type', plantType);
+      fd.append('location', location);
+      fd.append('health_status', healthStatus);
+      if (imageFile) fd.append('plant_image', imageFile);
+
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const editingId = window.PlantCarePlants.getEditingPlantId?.();
+        if (editingId) {
+          await window.PlantCarePlants.updatePlant(editingId, fd);
+          showToast('Plant updated!', '🌱');
+        } else {
+          await window.PlantCarePlants.createPlant(fd);
+          showToast(`${name} added to your garden!`, '🪴');
+        }
+        state.backendPlants = await window.PlantCarePlants.fetchPlants();
+        window.PlantCarePlants.closePlantFormModal?.();
+      } catch (err) {
+        if (errorBox) errorBox.textContent = err.message;
+        return;
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
-      showToast('Plant updated!', '🌱');
     } else {
-      state.myGarden.unshift({
-        id: 'mg-' + Date.now(),
-        plantId: 'custom-' + Date.now(),
-        nickname: name,
-        plantName: name,
-        scientificName: document.getElementById('plantScientificInput').value.trim(),
-        plantType: document.getElementById('plantTypeInput').value.trim() || 'Garden',
-        image: FALLBACK_PLANT_IMG,
-        location: document.getElementById('plantLocationInput').value.trim() || 'Garden',
-        healthStatus: document.getElementById('plantHealthStatusInput').value,
-        waterFrequencyDays: freq,
-        lastWateredAt: now.toISOString(),
-        nextWaterDueAt: new Date(now.getTime() + freq * 24 * 60 * 60 * 1000).toISOString(),
-        streakDays: 1,
-        careHistory: [{ type: 'added', date: now.toISOString(), notes: 'Added manually' }],
-      });
-      showToast(`${name} added to My Garden!`, '🪴');
+      const now = new Date();
+      const uploadedDataUrl = await readFileAsDataUrl(imageFile);
+
+      if (state.editingLocalPlantId) {
+        const target = state.myGarden.find((p) => p.id === state.editingLocalPlantId);
+        if (target) {
+          target.plantName = name;
+          target.nickname = name;
+          target.scientificName = scientific;
+          target.plantType = plantType;
+          target.location = location;
+          target.healthStatus = healthStatus;
+          target.waterFrequencyDays = freq;
+          if (uploadedDataUrl) target.image = uploadedDataUrl;
+        }
+        showToast('Plant updated!', '🌱');
+      } else {
+        state.myGarden.unshift({
+          id: 'mg-' + Date.now(),
+          plantId: 'custom-' + Date.now(),
+          nickname: name,
+          plantName: name,
+          scientificName: scientific,
+          plantType,
+          image: uploadedDataUrl || FALLBACK_PLANT_IMG,
+          location,
+          healthStatus,
+          waterFrequencyDays: freq,
+          lastWateredAt: now.toISOString(),
+          nextWaterDueAt: new Date(now.getTime() + freq * 24 * 60 * 60 * 1000).toISOString(),
+          streakDays: 0,
+          careHistory: [{ type: 'added', date: now.toISOString(), notes: 'Added manually' }],
+        });
+        showToast(`${name} added to My Garden!`, '🪴');
+      }
+      saveJsonStorage(STORAGE_KEYS.garden, state.myGarden);
+      plantFormModal?.classList.remove('active');
     }
 
-    saveJsonStorage(STORAGE_KEYS.garden, state.myGarden);
-    plantFormModal.classList.remove('active');
     renderMyGarden();
+    renderPlantGallery();
     renderHomeDashboard();
     populateReminderPlantSelects();
+    updateSettingsSummary();
   });
 
   // ----------------------------------------------------
@@ -1350,6 +1780,31 @@ document.addEventListener('DOMContentLoaded', () => {
         plants.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nickname || p.plantName)}</option>`).join('');
       filterSel.value = prev;
     }
+    if (scanPlantSelectEl) {
+      const prevScan = scanPlantSelectEl.value;
+      const backendOnly = plants.filter((p) => p.isBackend);
+      scanPlantSelectEl.innerHTML =
+        '<option value="">New / Unlinked Plant Scan</option>' +
+        backendOnly.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nickname || p.plantName)}</option>`).join('');
+      scanPlantSelectEl.value = prevScan;
+    }
+    const botanistSel = document.getElementById('botanistPlantSelect');
+    if (botanistSel) {
+      const prevBot = botanistSel.value;
+      botanistSel.innerHTML =
+        '<option value="">General Gardening Advice</option>' +
+        plants.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nickname || p.plantName)}</option>`).join('');
+      botanistSel.value = prevBot;
+    }
+  }
+
+  function setDefaultReminderDateTime() {
+    const dateInput = document.getElementById('reminderDateInput');
+    if (!dateInput) return;
+    const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    d.setHours(9, 0, 0, 0);
+    const localIso = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    dateInput.value = localIso;
   }
 
   function renderCareCalendar() {
@@ -1358,22 +1813,40 @@ document.addEventListener('DOMContentLoaded', () => {
     const completedEl = document.getElementById('calendarCompletedList');
     if (!overdueEl || !upcomingEl || !completedEl) return;
 
+    const syncLabel = document.getElementById('calendarSyncModeLabel');
+    if (syncLabel) {
+      syncLabel.textContent = isUserLoggedIn()
+        ? 'Synced with your PlantCare cloud account'
+        : 'Saved locally in this browser (log in to sync across devices)';
+    }
+
     const plantFilter = document.getElementById('reminderFilterPlant')?.value || '';
+    const typeFilter = document.getElementById('reminderFilterType')?.value || '';
     const statusFilter = document.getElementById('reminderFilterStatus')?.value || '';
 
-    let items = getActiveReminders();
+    let items = [...getActiveReminders()];
     if (plantFilter) items = items.filter((r) => String(r.plant) === plantFilter);
+    if (typeFilter) items = items.filter((r) => String(r.reminder_type) === typeFilter);
     if (statusFilter === 'true') items = items.filter((r) => r.is_completed);
     if (statusFilter === 'false') items = items.filter((r) => !r.is_completed);
 
     const now = Date.now();
-    const overdue = items.filter((r) => !r.is_completed && new Date(r.reminder_date).getTime() < now);
-    const upcoming = items.filter((r) => !r.is_completed && new Date(r.reminder_date).getTime() >= now);
-    const completed = items.filter((r) => r.is_completed);
+    const overdue = items
+      .filter((r) => !r.is_completed && new Date(r.reminder_date).getTime() < now)
+      .sort((a, b) => new Date(a.reminder_date) - new Date(b.reminder_date));
+    const upcoming = items
+      .filter((r) => !r.is_completed && new Date(r.reminder_date).getTime() >= now)
+      .sort((a, b) => new Date(a.reminder_date) - new Date(b.reminder_date));
+    const completed = items
+      .filter((r) => r.is_completed)
+      .sort((a, b) => new Date(b.updated_at || b.reminder_date) - new Date(a.updated_at || a.reminder_date));
 
     document.getElementById('overdueCountPill').textContent = String(overdue.length);
     document.getElementById('upcomingCountPill').textContent = String(upcoming.length);
     document.getElementById('completedCountPill').textContent = String(completed.length);
+
+    const clearBtn = document.getElementById('clearCompletedRemindersBtn');
+    if (clearBtn) clearBtn.disabled = completed.length === 0;
 
     const renderList = (arr, emptyMsg) =>
       arr.length
@@ -1390,8 +1863,12 @@ document.addEventListener('DOMContentLoaded', () => {
               ${r.description ? `<div style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(r.description)}</div>` : ''}
             </div>
             <div class="pc-reminder-actions">
-              ${!r.is_completed ? `<button type="button" class="btn-leaf btn-leaf-sm" data-cal-action="complete" data-id="${escapeHtml(String(r.id))}"><i class="fa-solid fa-check"></i></button>` : ''}
-              <button type="button" class="btn-glass" style="padding:6px 10px; color:#ff7675;" data-cal-action="delete" data-id="${escapeHtml(String(r.id))}"><i class="fa-solid fa-trash-can"></i></button>
+              ${
+                !r.is_completed
+                  ? `<button type="button" class="btn-leaf btn-leaf-sm" data-cal-action="complete" data-id="${escapeHtml(String(r.id))}" title="Mark complete"><i class="fa-solid fa-check"></i></button>`
+                  : `<button type="button" class="btn-glass btn-leaf-sm" data-cal-action="reopen" data-id="${escapeHtml(String(r.id))}" title="Move back to pending"><i class="fa-solid fa-rotate-left"></i></button>`
+              }
+              <button type="button" class="btn-glass" style="padding:6px 10px; color:#ff7675;" data-cal-action="delete" data-id="${escapeHtml(String(r.id))}" title="Delete task"><i class="fa-solid fa-trash-can"></i></button>
             </div>
           </div>`
             )
@@ -1404,7 +1881,30 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   document.getElementById('reminderFilterPlant')?.addEventListener('change', renderCareCalendar);
+  document.getElementById('reminderFilterType')?.addEventListener('change', renderCareCalendar);
   document.getElementById('reminderFilterStatus')?.addEventListener('change', renderCareCalendar);
+
+  document.getElementById('clearCompletedRemindersBtn')?.addEventListener('click', async () => {
+    const completedItems = getActiveReminders().filter((r) => r.is_completed);
+    if (completedItems.length === 0) return;
+
+    if (isUserLoggedIn() && window.PlantCareReminders) {
+      try {
+        await Promise.all(completedItems.map((r) => window.PlantCareReminders.deleteReminder(r.id)));
+        state.backendReminders = await window.PlantCareReminders.fetchReminders();
+      } catch (err) {
+        showToast(err.message, '⚠️');
+        return;
+      }
+    } else {
+      state.localReminders = state.localReminders.filter((r) => !r.is_completed);
+      saveJsonStorage(STORAGE_KEYS.reminders, state.localReminders);
+    }
+
+    renderCareCalendar();
+    renderHomeDashboard();
+    showToast('Cleared completed tasks.', '🧹');
+  });
 
   document.getElementById('reminderForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1424,17 +1924,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (isUserLoggedIn() && window.PlantCareReminders) {
       try {
-        await window.PlantCareAPI.apiRequest('/api/reminders/', {
-          method: 'POST',
-          body: {
-            plant: Number(plantId),
-            title,
-            reminder_type: type,
-            reminder_date: new Date(dateVal).toISOString(),
-            description: desc,
-          },
+        await window.PlantCareReminders.createReminder({
+          plant: Number(plantId),
+          title,
+          reminder_type: type,
+          reminder_date: new Date(dateVal).toISOString(),
+          description: desc,
         });
-        state.backendReminders = await window.PlantCareAPI.apiRequest('/api/reminders/', { method: 'GET' });
+        state.backendReminders = await window.PlantCareReminders.fetchReminders();
       } catch (err) {
         if (errEl) errEl.textContent = err.message;
         return;
@@ -1455,8 +1952,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     e.target.reset();
+    setDefaultReminderDateTime();
     renderCareCalendar();
     renderHomeDashboard();
+    checkDueReminderNotifications();
     showToast('Care task scheduled!', '📅');
   });
 
@@ -1466,23 +1965,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const action = btn.getAttribute('data-cal-action');
     const id = btn.getAttribute('data-id');
 
-    if (isUserLoggedIn() && window.PlantCareAPI) {
+    if (action === 'complete') {
+      await completeReminderById(id);
+      return;
+    }
+    if (action === 'reopen') {
+      await reopenReminderById(id);
+      return;
+    }
+
+    if (isUserLoggedIn() && window.PlantCareReminders) {
       try {
-        if (action === 'complete') {
-          await window.PlantCareAPI.apiRequest(`/api/reminders/${id}/complete/`, { method: 'POST' });
-        } else if (action === 'delete') {
-          await window.PlantCareAPI.apiRequest(`/api/reminders/${id}/`, { method: 'DELETE' });
+        if (action === 'delete') {
+          await window.PlantCareReminders.deleteReminder(id);
         }
-        state.backendReminders = await window.PlantCareAPI.apiRequest('/api/reminders/', { method: 'GET' });
+        state.backendReminders = await window.PlantCareReminders.fetchReminders();
       } catch (err) {
         showToast(err.message, '⚠️');
         return;
       }
     } else {
-      if (action === 'complete') {
-        const item = state.localReminders.find((r) => String(r.id) === id);
-        if (item) item.is_completed = true;
-      } else if (action === 'delete') {
+      if (action === 'delete') {
         state.localReminders = state.localReminders.filter((r) => String(r.id) !== id);
       }
       saveJsonStorage(STORAGE_KEYS.reminders, state.localReminders);
@@ -1492,16 +1995,55 @@ document.addEventListener('DOMContentLoaded', () => {
     renderHomeDashboard();
   });
 
+  function checkDueReminderNotifications() {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const now = Date.now();
+    let notified = [];
+    try {
+      notified = JSON.parse(sessionStorage.getItem('plantcare_notified_reminders') || '[]');
+    } catch {
+      notified = [];
+    }
+    const notifiedSet = new Set(notified.map(String));
+    const dueItems = getActiveReminders().filter(
+      (r) => !r.is_completed && new Date(r.reminder_date).getTime() <= now && !notifiedSet.has(String(r.id))
+    );
+
+    if (dueItems.length === 0) return;
+
+    dueItems.slice(0, 3).forEach((r) => {
+      new Notification(`PlantCare Reminder: ${r.title}`, {
+        body: `${r.plant_name || 'Your plant'} (${r.reminder_type}) is due now.`,
+      });
+      notifiedSet.add(String(r.id));
+    });
+
+    try {
+      sessionStorage.setItem('plantcare_notified_reminders', JSON.stringify([...notifiedSet]));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
   function updateNotificationStatusUI() {
     const labelEl = document.getElementById('notifStatusText');
-    if (!labelEl) return;
+    const settingsStatusEl = document.getElementById('settingsNotifStatus');
+
+    let calendarText = 'Enable Notifications';
+    let settingsText = 'Not Enabled (Prompt)';
     if (!('Notification' in window)) {
-      labelEl.textContent = 'Not Supported';
-      return;
+      calendarText = 'Not Supported';
+      settingsText = 'Unsupported';
+    } else if (Notification.permission === 'granted') {
+      calendarText = 'Notifications Enabled';
+      settingsText = 'Granted';
+    } else if (Notification.permission === 'denied') {
+      calendarText = 'Notifications Blocked';
+      settingsText = 'Blocked by Browser';
     }
-    if (Notification.permission === 'granted') labelEl.textContent = 'Notifications Enabled';
-    else if (Notification.permission === 'denied') labelEl.textContent = 'Notifications Blocked';
-    else labelEl.textContent = 'Enable Notifications';
+
+    if (labelEl) labelEl.textContent = calendarText;
+    if (settingsStatusEl) settingsStatusEl.textContent = settingsText;
   }
 
   async function requestBrowserNotifications() {
@@ -1525,11 +2067,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('settingsNotifBtn')?.addEventListener('click', requestBrowserNotifications);
 
   // ----------------------------------------------------
-  // View 6: AI Botanist (Live Hugging Face Backend + XSS-Safe Rendering)
+  // View 6: AI Botanist (Live Backend Inference + XSS-Safe Rendering)
   // ----------------------------------------------------
   const chatHistoryEl = document.getElementById('chatHistory');
   const chatInputEl = document.getElementById('chatInput');
   const sendChatBtn = document.getElementById('sendChatBtn');
+  const botanistPlantSelectEl = document.getElementById('botanistPlantSelect');
 
   function renderChatHistory() {
     if (!chatHistoryEl) return;
@@ -1553,6 +2096,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanQuery = userQuery.trim();
     if (chatInputEl) chatInputEl.value = '';
 
+    const selectedPlantId = botanistPlantSelectEl?.value || '';
+    const selectedPlant = selectedPlantId
+      ? getActiveGardenPlants().find((p) => String(p.id) === String(selectedPlantId))
+      : null;
+
+    const historyForLLM = state.chatMessages
+      .filter((m) => !m.isError)
+      .slice(-8)
+      .map(({ role, content }) => ({ role, content }));
+
     state.chatMessages.push({ role: 'user', content: cleanQuery });
     renderChatHistory();
 
@@ -1570,13 +2123,20 @@ document.addEventListener('DOMContentLoaded', () => {
       const token = window.PlantCareAPI?.getAccessToken();
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
+      const payload = {
+        message: cleanQuery,
+        history: historyForLLM,
+      };
+      if (selectedPlant?.isBackend) {
+        payload.plant_id = Number(selectedPlant.id);
+      } else if (selectedPlant) {
+        payload.message = `[Context: my plant "${selectedPlant.nickname || selectedPlant.plantName}", location: ${selectedPlant.location || 'home'}, health: ${selectedPlant.healthStatus || 'healthy'}] ${cleanQuery}`;
+      }
+
       const resp = await fetch(CHATBOT_ASK_URL, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          message: cleanQuery,
-          history: state.chatMessages.slice(-9, -1),
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await resp.json().catch(() => ({}));
       typingBubble.remove();
@@ -1586,15 +2146,24 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       state.chatMessages.push({ role: 'assistant', content: data.reply });
-      saveJsonStorage(STORAGE_KEYS.chat, state.chatMessages.slice(-30));
+      if (!isUserLoggedIn()) {
+        saveJsonStorage(
+          STORAGE_KEYS.chat,
+          state.chatMessages.filter((m) => !m.isError).slice(-30)
+        );
+      }
       renderChatHistory();
     } catch (err) {
       typingBubble.remove();
       const msg =
         err.message === 'Failed to fetch'
-          ? 'Cannot reach PlantCare backend at http://127.0.0.1:8000. Start the Django server and configure HF_TOKEN in backend/.env.'
+          ? 'Cannot reach PlantCare backend at http://127.0.0.1:8000. Start the Django server and configure your AI API key (HF_TOKEN) in backend/.env.'
           : err.message;
-      state.chatMessages.push({ role: 'assistant', content: `⚠️ **AI Botanist Unavailable:** ${msg}` });
+      state.chatMessages.push({
+        role: 'assistant',
+        isError: true,
+        content: `⚠️ **AI Botanist Unavailable:** ${msg}`,
+      });
       renderChatHistory();
       showToast(msg, '⚠️');
     } finally {
@@ -1612,7 +2181,15 @@ document.addEventListener('DOMContentLoaded', () => {
       handleUserChatMessage(chip.getAttribute('data-prompt') || chip.textContent);
     });
   });
-  document.getElementById('clearChatBtn')?.addEventListener('click', () => {
+  document.getElementById('clearChatBtn')?.addEventListener('click', async () => {
+    if (isUserLoggedIn() && window.PlantCareAPI) {
+      try {
+        await window.PlantCareAPI.apiRequest('/api/chatbot/clear/', { method: 'DELETE' });
+      } catch (err) {
+        showToast(err.message, '⚠️');
+        return;
+      }
+    }
     state.chatMessages = [];
     saveJsonStorage(STORAGE_KEYS.chat, []);
     renderChatHistory();
@@ -1622,13 +2199,23 @@ document.addEventListener('DOMContentLoaded', () => {
   // ----------------------------------------------------
   // View 7: Settings & JSON Backup Export / Import
   // ----------------------------------------------------
+  function updateSettingsSummary() {
+    const summaryEl = document.getElementById('settingsBackupSummary');
+    if (!summaryEl) return;
+    const plants = getActiveGardenPlants();
+    const reminders = getActiveReminders();
+    const modeLabel = isUserLoggedIn() ? 'Account Sync' : 'Local Guest';
+    summaryEl.textContent = `${modeLabel}: ${plants.length} plant${plants.length === 1 ? '' : 's'} • ${state.savedBookmarks.size} favorite${state.savedBookmarks.size === 1 ? '' : 's'} • ${reminders.length} reminder${reminders.length === 1 ? '' : 's'} • ${state.chatMessages.length} chat message${state.chatMessages.length === 1 ? '' : 's'}`;
+  }
+
   document.getElementById('exportDataBtn')?.addEventListener('click', () => {
     const payload = {
       exportedAt: new Date().toISOString(),
-      garden: state.myGarden,
+      mode: isUserLoggedIn() ? 'account' : 'guest',
+      garden: getActiveGardenPlants(),
       bookmarks: [...state.savedBookmarks],
-      reminders: state.localReminders,
-      chatHistory: state.chatMessages,
+      reminders: getActiveReminders(),
+      chatHistory: state.chatMessages.filter((m) => !m.isError),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1641,12 +2228,26 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('importDataInput')?.addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
         const parsed = JSON.parse(ev.target.result);
+        const hasValidSection =
+          parsed &&
+          typeof parsed === 'object' &&
+          (Array.isArray(parsed.garden) ||
+            Array.isArray(parsed.bookmarks) ||
+            Array.isArray(parsed.reminders) ||
+            Array.isArray(parsed.chatHistory));
+
+        if (!hasValidSection) {
+          showToast('Backup file does not contain valid PlantCare data.', '⚠️');
+          return;
+        }
+
         if (Array.isArray(parsed.garden)) {
           state.myGarden = parsed.garden;
           saveJsonStorage(STORAGE_KEYS.garden, state.myGarden);
@@ -1669,12 +2270,91 @@ document.addEventListener('DOMContentLoaded', () => {
         renderCareCalendar();
         renderChatHistory();
         populateReminderPlantSelects();
-        showToast('Backup restored successfully!', '✅');
+        updateSettingsSummary();
+        showToast(
+          isUserLoggedIn()
+            ? 'Backup imported to local guest storage (favorites & local cache updated).'
+            : 'Backup restored successfully!',
+          '✅'
+        );
       } catch {
         showToast('Invalid JSON backup file.', '⚠️');
+      } finally {
+        inputEl.value = '';
       }
     };
     reader.readAsText(file);
+  });
+
+  document.getElementById('clearLocalDataBtn')?.addEventListener('click', () => {
+    if (!confirm('Clear all local browser garden plants, favorites, reminders, and chat history?')) {
+      return;
+    }
+    state.myGarden = [];
+    state.savedBookmarks = new Set();
+    state.localReminders = [];
+    if (!isUserLoggedIn()) state.chatMessages = [];
+    Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+    renderHomeDashboard();
+    renderPlantGallery();
+    renderMyGarden();
+    renderCareCalendar();
+    renderChatHistory();
+    populateReminderPlantSelects();
+    updateSettingsSummary();
+    showToast('Local browser data cleared.', '🧹');
+  });
+
+  async function checkBackendHealthStatus() {
+    const badgeText = document.getElementById('footerStatusBadgeText');
+    const dotEl = document.getElementById('footerStatusDot');
+    const settingsSysEl = document.getElementById('settingsSystemStatus');
+    if (!badgeText && !settingsSysEl) return;
+
+    let label = 'Offline — Local Guest Mode Active';
+    let dotColor = '#95a5a6';
+
+    try {
+      const resp = await fetch(`${API_BASE}/api/health/`, { method: 'GET' });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.status === 'ok') {
+        if (data.ai_configured) {
+          label = 'Backend & AI Services Online';
+          dotColor = '#2ecc71';
+        } else {
+          label = 'Backend Online • AI Token Missing';
+          dotColor = '#f39c12';
+        }
+      } else {
+        label = 'Backend Degraded';
+        dotColor = '#e74c3c';
+      }
+    } catch {
+      // Keep offline fallback
+    }
+
+    if (badgeText) badgeText.textContent = label;
+    if (dotEl) dotEl.style.background = dotColor;
+    if (settingsSysEl) settingsSysEl.textContent = label;
+  }
+
+  document.querySelectorAll('[data-guide-filter]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      const category = link.getAttribute('data-guide-filter') || 'All';
+      const search = link.getAttribute('data-guide-search') || '';
+      state.selectedCategory = category;
+      state.searchQuery = search;
+      if (heroSearchInput) heroSearchInput.value = search;
+      if (gallerySearchInput) gallerySearchInput.value = search;
+      document.querySelectorAll('.filter-chip[data-filter]').forEach((c) => {
+        c.classList.toggle('active', c.getAttribute('data-filter') === category);
+      });
+      syncCategoryTabUI();
+      updateSearchClearUI();
+      renderPlantGallery();
+      navigateTo('encyclopedia');
+    });
   });
 
   // ----------------------------------------------------
@@ -1684,10 +2364,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isUserLoggedIn()) {
       state.backendPlants = [];
       state.backendReminders = [];
+      state.backendCareLogs = [];
+      state.chatMessages = loadJsonStorage(STORAGE_KEYS.chat, []);
       populateReminderPlantSelects();
       renderMyGarden();
       renderCareCalendar();
+      renderChatHistory();
       renderHomeDashboard();
+      updateSettingsSummary();
       return;
     }
 
@@ -1696,8 +2380,13 @@ document.addEventListener('DOMContentLoaded', () => {
         state.backendPlants = await window.PlantCarePlants.fetchPlants();
       }
       if (window.PlantCareAPI) {
-        state.backendReminders = await window.PlantCareAPI.apiRequest('/api/reminders/', { method: 'GET' });
-        const chatRows = await window.PlantCareAPI.apiRequest('/api/chatbot/', { method: 'GET' });
+        const [reminders, careLogs, chatRows] = await Promise.all([
+          window.PlantCareAPI.apiRequest('/api/reminders/', { method: 'GET' }),
+          window.PlantCareAPI.apiRequest('/api/plants/care-logs/', { method: 'GET' }),
+          window.PlantCareAPI.apiRequest('/api/chatbot/', { method: 'GET' }),
+        ]);
+        state.backendReminders = Array.isArray(reminders) ? reminders : [];
+        state.backendCareLogs = Array.isArray(careLogs) ? careLogs : [];
         if (Array.isArray(chatRows) && chatRows.length) {
           state.chatMessages = chatRows.map((r) => ({
             role: r.message_type === 'bot' ? 'assistant' : 'user',
@@ -1714,6 +2403,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderMyGarden();
     renderCareCalendar();
     renderHomeDashboard();
+    updateSettingsSummary();
   }
 
   if (window.PlantCareAuth) {
@@ -1726,15 +2416,19 @@ document.addEventListener('DOMContentLoaded', () => {
     window.PlantCareProfile.initProfileEvents(showToast);
   }
 
-  renderSampleThumbnails();
   resetScannerToReadyState();
   renderPlantGallery();
   populateReminderPlantSelects();
+  setDefaultReminderDateTime();
   renderMyGarden();
   renderCareCalendar();
   renderChatHistory();
   renderHomeDashboard();
   updateNotificationStatusUI();
+  updateSettingsSummary();
+  checkBackendHealthStatus();
+  checkDueReminderNotifications();
+  setInterval(checkDueReminderNotifications, 60000);
 
   const initialHash = window.location.hash.replace('#', '').trim();
   if (VALID_VIEWS.has(initialHash)) {

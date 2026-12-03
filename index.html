@@ -242,6 +242,9 @@
             <button type="button" class="tab-btn" data-category="Herbs">Kitchen Herbs</button>
             <button type="button" class="tab-btn" data-category="Succulent">Succulents</button>
             <button type="button" class="tab-btn" data-category="Pet Friendly">Pet Friendly</button>
+            <button type="button" class="tab-btn" data-category="Low Light">Low Light</button>
+            <button type="button" class="tab-btn" data-category="Air Purifier">Air Purifier</button>
+            <button type="button" class="tab-btn" data-category="Fast Growing">Fast Growing</button>
             <button type="button" class="tab-btn" data-category="Favorites">❤️ Favorites</button>
           </div>
 
@@ -274,10 +277,18 @@
             <option value="moderate">Moderate (5–10 days)</option>
             <option value="sparse">Sparse (11+ days)</option>
           </select>
+          <select id="sortEncyclopedia" class="pc-input pc-input-sm" aria-label="Sort plants">
+            <option value="featured">Sort: Featured</option>
+            <option value="name_asc">Name (A–Z)</option>
+            <option value="water_freq">Watering (Frequent First)</option>
+            <option value="difficulty">Care (Easiest First)</option>
+          </select>
           <button type="button" class="btn-glass btn-leaf-sm" id="resetEncyclopediaFiltersBtn">
             <i class="fa-solid fa-rotate-left"></i> Reset Filters
           </button>
         </div>
+
+        <div id="encyclopediaResultsCount" style="font-size:0.88rem; color:var(--text-muted); margin-bottom:16px; font-weight:600;"></div>
 
         <div class="plant-grid" id="plantGrid"></div>
       </div>
@@ -300,8 +311,8 @@
           <div class="scanner-grid">
             <!-- Left: Viewport + Camera + Upload Controls -->
             <div class="scanner-viewport-wrapper">
-              <div class="scanner-viewport">
-                <img id="scanViewportImg" src="https://images.unsplash.com/photo-1614594975525-e45190c55d0b?auto=format&fit=crop&w=800&q=80" alt="Plant preview for AI scan">
+              <div class="scanner-viewport" id="scannerDropZone" title="Click Upload Photo or drop a plant image here">
+                <img id="scanViewportImg" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 500'><rect width='800' height='500' fill='%23eef7ee'/><circle cx='400' cy='210' r='70' fill='%23d7eed7'/><path d='M400 155c28 32 34 78 0 110-34-32-28-78 0-110zm0 110c-36-18-68 6-68 38 32 10 56-6 68-38zm0 0c36-18 68 6 68 38-32 10-56-6-68-38z' fill='%2357ad45'/><text x='400' y='355' text-anchor='middle' font-family='sans-serif' font-size='22' font-weight='600' fill='%23134e38'>Drop or Upload a Plant Photo</text><text x='400' y='388' text-anchor='middle' font-family='sans-serif' font-size='15' fill='%234a6b5d'>JPEG, PNG, WEBP, or GIF up to 10 MB</text></svg>" alt="Upload or capture a plant photo">
                 <video id="cameraPreviewVideo" class="camera-preview-video" autoplay playsinline muted></video>
                 <div class="scanner-laser" id="scanLaser"></div>
                 <div class="scanner-corners">
@@ -342,10 +353,14 @@
                 </button>
               </div>
 
-              <!-- Sample reference presets (clearly labeled as reference examples) -->
+              <!-- Optional Link to Existing Garden Plant (saves diagnosis history when logged in) -->
               <div class="scanner-sample-selector">
-                <p><i class="fa-solid fa-images"></i> Reference examples (for UI preview without uploading):</p>
-                <div class="sample-thumbs-row" id="sampleThumbsContainer"></div>
+                <label for="scanPlantSelect" style="display:block; font-size:0.84rem; font-weight:600; color:var(--text-secondary); margin-bottom:6px;">
+                  <i class="fa-solid fa-seedling"></i> Link scan to a plant in My Garden (optional):
+                </label>
+                <select id="scanPlantSelect" class="pc-input pc-input-sm" aria-label="Link scan to garden plant">
+                  <option value="">New / Unlinked Plant Scan</option>
+                </select>
               </div>
             </div>
 
@@ -367,8 +382,10 @@
 
               <div class="result-analysis-box">
                 <h5>Diagnostic Assessment</h5>
+                <p id="scanDiseaseMeta" style="font-size:0.86rem; font-weight:600; color:var(--emerald-deep); margin-bottom:6px;"></p>
                 <p id="scanDiagnosis">Select or capture a clear photo of leaves, stems, or fruit, then click Analyze Photo.</p>
                 <p id="scanSymptoms" style="font-size:0.84rem; color:var(--text-muted); margin-top:6px;"></p>
+                <p id="scanPossibleCauses" style="font-size:0.84rem; color:var(--text-muted); margin-top:4px;"></p>
               </div>
 
               <div class="result-qwen-advice">
@@ -455,6 +472,15 @@
               <select id="reminderFilterPlant" class="pc-input pc-input-sm" aria-label="Filter reminders by plant">
                 <option value="">All Plants</option>
               </select>
+              <select id="reminderFilterType" class="pc-input pc-input-sm" aria-label="Filter reminders by activity type">
+                <option value="">All Types</option>
+                <option value="watering">Watering</option>
+                <option value="fertilizing">Fertilizing</option>
+                <option value="pruning">Pruning</option>
+                <option value="repotting">Repotting</option>
+                <option value="pest_control">Pest Control</option>
+                <option value="other">Other</option>
+              </select>
               <select id="reminderFilterStatus" class="pc-input pc-input-sm" aria-label="Filter reminders by status">
                 <option value="">All Statuses</option>
                 <option value="false">Pending</option>
@@ -493,7 +519,12 @@
             <div id="calendarUpcomingList" class="pc-reminders-list"></div>
           </div>
           <div class="glass-card calendar-col-card">
-            <h4><span style="color:var(--leaf-green-600);"><i class="fa-solid fa-circle-check"></i> Completed</span> <span class="pc-status-pill" id="completedCountPill">0</span></h4>
+            <h4 style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span><span style="color:var(--leaf-green-600);"><i class="fa-solid fa-circle-check"></i> Completed</span> <span class="pc-status-pill" id="completedCountPill">0</span></span>
+              <button type="button" class="btn-glass btn-leaf-sm" id="clearCompletedRemindersBtn" style="font-size:0.75rem; padding:4px 10px;" title="Remove all completed tasks">
+                <i class="fa-solid fa-broom"></i> Clear
+              </button>
+            </h4>
             <div id="calendarCompletedList" class="pc-reminders-list"></div>
           </div>
         </div>
@@ -524,9 +555,14 @@
                 <p><i class="fa-solid fa-circle" style="color:#55efc4; font-size:0.6rem;"></i> Live Hosted LLM • Server-Side Inference</p>
               </div>
             </div>
-            <button type="button" class="btn-glass btn-leaf-sm" id="clearChatBtn" title="Clear chat history">
-              <i class="fa-solid fa-broom"></i> Clear Chat
-            </button>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <select id="botanistPlantSelect" class="pc-input pc-input-sm" aria-label="Select garden plant for context" style="max-width:210px;">
+                <option value="">General Gardening Advice</option>
+              </select>
+              <button type="button" class="btn-glass btn-leaf-sm" id="clearChatBtn" title="Clear chat history">
+                <i class="fa-solid fa-broom"></i> Clear Chat
+              </button>
+            </div>
           </div>
 
           <!-- Chat History -->
@@ -568,9 +604,10 @@
         <div class="home-panels-grid">
           <div class="glass-card home-panel-card">
             <h3><i class="fa-solid fa-download" style="color:var(--leaf-green-500);"></i> Data Export & Backup</h3>
-            <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:16px;">
-              Download a JSON backup of your local garden plants, favorites, care schedules, and chat history, or restore from a previous backup.
+            <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:10px;">
+              Download a JSON backup of your garden plants, favorites, care schedules, and chat history, or restore from a previous backup.
             </p>
+            <p id="settingsBackupSummary" style="font-size:0.82rem; color:var(--text-muted); margin-bottom:14px; font-weight:600;"></p>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
               <button type="button" class="btn-leaf btn-leaf-sm" id="exportDataBtn">
                 <i class="fa-solid fa-file-export"></i> Export JSON Backup
@@ -579,13 +616,19 @@
                 <i class="fa-solid fa-file-import"></i> Import Backup
               </label>
               <input type="file" id="importDataInput" accept="application/json" style="display:none;">
+              <button type="button" class="btn-glass btn-leaf-sm" id="clearLocalDataBtn" style="color:#d63031;" title="Clear local browser data">
+                <i class="fa-solid fa-trash-can"></i> Clear Local Data
+              </button>
             </div>
           </div>
 
           <div class="glass-card home-panel-card">
             <h3><i class="fa-solid fa-bell" style="color:#0984e3;"></i> Notification Preferences</h3>
-            <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:16px;" id="settingsNotifDescription">
+            <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:10px;" id="settingsNotifDescription">
               Browser notifications alert you about overdue or upcoming plant care tasks while PlantCare is open. Background delivery is not guaranteed when the tab is closed.
+            </p>
+            <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:14px;">
+              Permission status: <span class="pc-type-pill" id="settingsNotifStatus">Checking...</span>
             </p>
             <button type="button" class="btn-leaf btn-leaf-sm" id="settingsNotifBtn">
               <i class="fa-regular fa-bell"></i> Check / Enable Notifications
@@ -594,8 +637,11 @@
 
           <div class="glass-card home-panel-card">
             <h3><i class="fa-solid fa-shield-halved" style="color:#6c5ce7;"></i> Privacy & AI Processing</h3>
-            <p style="font-size:0.88rem; color:var(--text-secondary);">
-              Uploaded plant photos are transmitted securely to our Django backend and forwarded to Hugging Face Inference Providers solely for visual analysis. Anonymous scans are not stored on disk; authenticated users' saved diagnoses remain scoped to their account.
+            <p style="font-size:0.88rem; color:var(--text-secondary); margin-bottom:12px;">
+              Uploaded plant photos are transmitted to our Django backend and forwarded to the configured hosted Vision AI service solely for visual analysis. Anonymous scans are not stored on disk; authenticated users' saved diagnoses remain scoped to their account.
+            </p>
+            <p style="font-size:0.82rem; color:var(--text-muted); font-weight:600;">
+              System status: <span id="settingsSystemStatus">Checking...</span>
             </p>
           </div>
         </div>
@@ -747,28 +793,16 @@
             Enterprise-grade botanical health monitoring platform. Engineered for home gardeners, urban growers, and plant enthusiasts seeking AI-assisted diagnosis and precision care workflows.
           </p>
 
-          <!-- System Status Indicator -->
+          <!-- System Status Indicator (Live from GET /api/health/) -->
           <div class="footer-status-badge">
-            <span class="status-pulse-dot"></span>
-            <span class="status-badge-text">All AI Services & Databases Operational</span>
+            <span class="status-pulse-dot" id="footerStatusDot"></span>
+            <span class="status-badge-text" id="footerStatusBadgeText">Checking AI & Backend Status...</span>
           </div>
 
-          <!-- Social Channels -->
+          <!-- Repository Link -->
           <div class="footer-social-bar">
-            <a href="https://github.com/Huzifahera/PlantCare" target="_blank" rel="noopener noreferrer" class="social-glass-btn" aria-label="GitHub Repository">
+            <a href="https://github.com/Huzifahera/PlantCare" target="_blank" rel="noopener noreferrer" class="social-glass-btn" aria-label="GitHub Repository" title="View source on GitHub">
               <i class="fa-brands fa-github"></i>
-            </a>
-            <a href="#!" class="social-glass-btn" aria-label="Discord Community" onclick="event.preventDefault(); window.PlantCareToast?.('Discord community opening soon!', '💬');">
-              <i class="fa-brands fa-discord"></i>
-            </a>
-            <a href="#!" class="social-glass-btn" aria-label="Twitter / X" onclick="event.preventDefault(); window.PlantCareToast?.('Follow @PlantCareApp on X', '🌿');">
-              <i class="fa-brands fa-x-twitter"></i>
-            </a>
-            <a href="#!" class="social-glass-btn" aria-label="Instagram Gardeners" onclick="event.preventDefault(); window.PlantCareToast?.('Follow us on Instagram', '📸');">
-              <i class="fa-brands fa-instagram"></i>
-            </a>
-            <a href="#!" class="social-glass-btn" aria-label="LinkedIn Platform" onclick="event.preventDefault(); window.PlantCareToast?.('Connect on LinkedIn', '💼');">
-              <i class="fa-brands fa-linkedin-in"></i>
             </a>
           </div>
         </div>
@@ -790,69 +824,33 @@
         <div class="footer-col">
           <h4>Botanical Guides</h4>
           <ul class="footer-links">
-            <li><a href="#encyclopedia" data-route="encyclopedia"><i class="fa-solid fa-droplet"></i> Watering Interval Matrix</a></li>
-            <li><a href="#encyclopedia" data-route="encyclopedia"><i class="fa-solid fa-sun"></i> Sunlight & Lux Reqs</a></li>
-            <li><a href="#encyclopedia" data-route="encyclopedia"><i class="fa-solid fa-disease"></i> Chlorosis & Root Rot Guide</a></li>
-            <li><a href="#encyclopedia" data-route="encyclopedia"><i class="fa-solid fa-paw"></i> Pet-Safe Houseplants</a></li>
-            <li><a href="#encyclopedia" data-route="encyclopedia"><i class="fa-solid fa-scissors"></i> Stem & Water Propagation</a></li>
-            <li><a href="#encyclopedia" data-route="encyclopedia"><i class="fa-solid fa-shield-virus"></i> Organic Pest Eradication</a></li>
+            <li><a href="#encyclopedia" data-guide-filter="Indoor"><i class="fa-solid fa-house-chimney-window"></i> Indoor Foliage Guide</a></li>
+            <li><a href="#encyclopedia" data-guide-filter="Low Light"><i class="fa-solid fa-sun"></i> Low-Light & Shade Plants</a></li>
+            <li><a href="#encyclopedia" data-guide-filter="Low Maintenance"><i class="fa-solid fa-shield-halved"></i> Low-Maintenance Care</a></li>
+            <li><a href="#encyclopedia" data-guide-filter="Pet Friendly"><i class="fa-solid fa-paw"></i> Pet-Safe Houseplants</a></li>
+            <li><a href="#encyclopedia" data-guide-filter="Air Purifier"><i class="fa-solid fa-wind"></i> Air-Purifying Species</a></li>
+            <li><a href="#encyclopedia" data-guide-filter="Herbs"><i class="fa-solid fa-seedling"></i> Kitchen Herbs</a></li>
           </ul>
         </div>
 
-        <!-- Newsletter & Enterprise Support Column -->
-        <div class="footer-col footer-newsletter-col">
-          <h4>Botanist Dispatch</h4>
-          <p class="newsletter-caption">
-            Receive curated botanical research, seasonal care reminders, and diagnostic tips directly to your inbox.
-          </p>
-
-          <form class="footer-newsletter-form" id="footerNewsletterForm" onsubmit="event.preventDefault(); const inp = this.querySelector('input'); if(inp?.value){ window.PlantCareToast?.('Welcome to Botanist Dispatch! 🌱', '✨'); inp.value=''; }">
-            <div class="newsletter-input-wrap">
-              <i class="fa-solid fa-envelope newsletter-mail-icon"></i>
-              <input type="email" placeholder="Enter your work email..." required class="newsletter-field" aria-label="Email address for newsletter">
-              <button type="submit" class="btn-leaf btn-newsletter-submit" aria-label="Subscribe to newsletter">
-                <span>Join</span> <i class="fa-solid fa-arrow-right"></i>
-              </button>
-            </div>
-            <span class="newsletter-guarantee">
-              <i class="fa-solid fa-lock"></i> No spam. Encrypted data privacy guarantee.
-            </span>
-          </form>
-
-          <div class="footer-direct-contact">
-            <div class="contact-card-mini">
-              <div class="contact-icon"><i class="fa-solid fa-headset"></i></div>
-              <div class="contact-details">
-                <span class="contact-label">Technical & Botanical Support:</span>
-                <a href="mailto:support@plantcare.ai" class="contact-email">support@plantcare.ai</a>
-              </div>
-            </div>
-          </div>
+        <!-- Quick Tools & Data Column -->
+        <div class="footer-col">
+          <h4>Quick Actions</h4>
+          <ul class="footer-links">
+            <li><a href="#scanner" data-route="scanner"><i class="fa-solid fa-camera"></i> Diagnose Plant Photo</a></li>
+            <li><a href="#botanist" data-route="botanist"><i class="fa-solid fa-comments"></i> Ask AI Botanist</a></li>
+            <li><a href="#calendar" data-route="calendar"><i class="fa-solid fa-bell"></i> Schedule Care Reminder</a></li>
+            <li><a href="#settings" data-route="settings"><i class="fa-solid fa-sliders"></i> Export / Backup Garden</a></li>
+          </ul>
         </div>
       </div>
 
-      <!-- Enterprise Bottom Copyright & Legal Bar -->
+      <!-- Bottom Copyright Bar -->
       <div class="footer-bottom">
         <div class="footer-bottom-grid">
           <div class="footer-legal-copy">
-            <p class="copyright-main">© 2026 PlantCare Technologies Inc. All rights reserved.</p>
-            <p class="copyright-sub">Empowering sustainable gardening through open, intelligent botanical technology.</p>
-          </div>
-
-          <ul class="footer-legal-links">
-            <li><a href="#!" onclick="event.preventDefault(); window.PlantCareToast?.('PlantCare adheres to GDPR and CCPA privacy standards.', '🔒');">Privacy Policy</a></li>
-            <li><span class="legal-dot">•</span></li>
-            <li><a href="#!" onclick="event.preventDefault(); window.PlantCareToast?.('Terms of Service: Free for personal and community gardening use.', '📄');">Terms of Service</a></li>
-            <li><span class="legal-dot">•</span></li>
-            <li><a href="#!" onclick="event.preventDefault(); window.PlantCareToast?.('Security: End-to-end encrypted local storage & HTTPS.', '🛡️');">Security & Compliance</a></li>
-            <li><span class="legal-dot">•</span></li>
-            <li><a href="#!" onclick="event.preventDefault(); window.PlantCareToast?.('Cookies: Minimal session tokens only. No third-party tracking.', '🍪');">Cookie Settings</a></li>
-          </ul>
-
-          <div class="footer-trust-badges">
-            <span class="trust-badge"><i class="fa-solid fa-shield-halved"></i> 256-bit SSL</span>
-            <span class="trust-badge"><i class="fa-solid fa-server"></i> 99.9% Uptime</span>
-            <span class="trust-badge"><i class="fa-solid fa-earth-americas"></i> Global EN</span>
+            <p class="copyright-main">© 2026 PlantCare. Open-source smart garden companion.</p>
+            <p class="copyright-sub">Dual-mode persistence: cloud account sync via Django REST API + local-first guest storage.</p>
           </div>
         </div>
       </div>

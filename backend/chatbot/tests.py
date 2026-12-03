@@ -187,3 +187,26 @@ class AskBotanistTests(APITestCase):
         resp = self.client.post(self.url, {'message': 'How to water basil?'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
         self.assertIn('HF_TOKEN', resp.data['detail'])
+
+    def test_clear_chat_history_deletes_only_own_records(self):
+        user_a = User.objects.create_user(
+            username='clear_a',
+            email='clear_a@example.com',
+            password='StrongPassword!2026',
+        )
+        user_b = User.objects.create_user(
+            username='clear_b',
+            email='clear_b@example.com',
+            password='StrongPassword!2026',
+        )
+        ChatHistory.objects.create(user=user_a, message_type='user', message='Hi')
+        ChatHistory.objects.create(user=user_a, message_type='bot', message='Hello!')
+        ChatHistory.objects.create(user=user_b, message_type='user', message='Keep me')
+
+        self.client.force_authenticate(user=user_a)
+        clear_url = reverse('chatbot:chathistory-clear')
+        resp = self.client.delete(clear_url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['deleted'], 2)
+        self.assertEqual(ChatHistory.objects.filter(user=user_a).count(), 0)
+        self.assertEqual(ChatHistory.objects.filter(user=user_b).count(), 1)

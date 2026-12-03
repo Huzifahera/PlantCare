@@ -1,3 +1,4 @@
+import re
 from rest_framework import mixins, status, viewsets
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -63,10 +64,13 @@ class AnalyzePlantImageView(APIView):
             plant = Plant.objects.filter(id=plant_id, user=request.user).first()
             if plant:
                 image_file.seek(0)
+                conf_match = re.search(r"(\d+(?:\.\d+)?)", str(result.get("confidence", "")))
+                conf_score = max(0.0, min(100.0, float(conf_match.group(1)))) if conf_match else None
                 Diagnosis.objects.create(
                     plant=plant,
                     original_image=image_file,
                     disease_name=result["disease_name"],
+                    confidence_score=conf_score,
                     severity=result["severity"],
                     recommendation="\n".join(result["qwen_advice"]),
                     model_version=result["model_version"],
