@@ -103,6 +103,7 @@ window.PlantCareProfile = (() => {
         try {
           const updated = await updateProfile(formData);
           renderProfileData(updated);
+          window.dispatchEvent(new CustomEvent('plantcare:profile-updated', { detail: updated }));
           if (imageInput) imageInput.value = '';
           closeProfileModal();
           if (onToast) onToast('Profile updated successfully!', '✨');

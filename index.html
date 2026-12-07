@@ -15,9 +15,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=20261205">
+  <link rel="stylesheet" href="css/styles.css?v=20261208d">
 </head>
-<body>
+<body class="pc-guest">
 
   <!-- Colorful Ambient Animated Background Blobs -->
   <div class="ambient-background">
@@ -27,7 +27,7 @@
   </div>
 
   <!-- Glassmorphic Header Navigation -->
-  <header class="navbar-wrapper">
+  <header class="navbar-wrapper" id="mainNavbarWrapper">
     <nav class="navbar" aria-label="Main Navigation">
       <a href="#home" class="brand-logo" id="navBrandLogo" data-route="home" aria-label="PlantCare Home" title="Go to Home page" onclick="if(window.PlantCareRouter){event.preventDefault();window.PlantCareRouter.navigateTo('home');}">
         <div class="logo-icon">
@@ -56,9 +56,23 @@
           </button>
         </div>
         <div id="navUserActions" style="display:none; gap:8px; align-items:center;">
-          <button type="button" class="btn-glass btn-leaf-sm" id="openProfileModalBtn">
-            <i class="fa-solid fa-user"></i> <span id="navUsernameLabel">Account</span>
-          </button>
+          <div class="nav-profile-menu" id="navProfileMenu">
+            <button type="button" class="btn-glass btn-leaf-sm" id="openProfileModalBtn">
+              <i class="fa-solid fa-user"></i> <span id="navUsernameLabel">Account</span> <i class="fa-solid fa-chevron-down" style="font-size:0.68rem; opacity:0.7;"></i>
+            </button>
+            <div class="nav-profile-dropdown" id="navProfileDropdown">
+              <div class="nav-dropdown-header">
+                <div class="nav-dropdown-name" id="navDropdownDisplayName">Account</div>
+                <div class="nav-dropdown-email" id="navDropdownEmail"></div>
+              </div>
+              <button type="button" class="nav-dropdown-item" id="navEditProfileBtn">
+                <i class="fa-solid fa-user-pen"></i> Edit Profile
+              </button>
+              <button type="button" class="nav-dropdown-item" data-nav-target="garden">
+                <i class="fa-solid fa-seedling"></i> My Garden
+              </button>
+            </div>
+          </div>
           <button type="button" class="btn-glass btn-leaf-sm" id="logoutBtn" title="Log out">
             <i class="fa-solid fa-right-from-bracket"></i> Logout
           </button>
@@ -71,8 +85,63 @@
   </header>
 
   <main>
+    <!-- ===================== VIEW 0: LOGGED-OUT AUTH GATE (LOGIN & REGISTER ONLY) ===================== -->
+    <section class="app-view active auth-gate-section" id="view-auth" data-view="auth">
+      <div class="glass-card auth-gate-card">
+        <div class="auth-gate-brand">
+          <div class="auth-gate-logo">
+            <i class="fa-solid fa-leaf"></i>
+          </div>
+          <h2>PlantCare</h2>
+          <p>Sign in or create an account to access your garden dashboard.</p>
+        </div>
+
+        <div class="pc-auth-tabs">
+          <button type="button" class="tab-btn active" id="gateTabLogin">Login</button>
+          <button type="button" class="tab-btn" id="gateTabRegister">Register</button>
+        </div>
+
+        <div id="gateErrorMsg" class="pc-error-msg"></div>
+        <div id="gateSuccessMsg" class="pc-success-msg"></div>
+
+        <!-- Gate Login Form -->
+        <form id="gateLoginForm">
+          <div class="pc-form-group">
+            <label for="gateLoginUsername">Username</label>
+            <input type="text" id="gateLoginUsername" class="pc-input" placeholder="Enter your username" required autocomplete="username">
+          </div>
+          <div class="pc-form-group">
+            <label for="gateLoginPassword">Password</label>
+            <input type="password" id="gateLoginPassword" class="pc-input" placeholder="Enter your password" required autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn-leaf" style="width:100%; justify-content:center;">
+            <i class="fa-solid fa-right-to-bracket"></i> Login
+          </button>
+        </form>
+
+        <!-- Gate Register Form -->
+        <form id="gateRegisterForm" style="display:none;">
+          <div class="pc-form-group">
+            <label for="gateRegUsername">Username</label>
+            <input type="text" id="gateRegUsername" class="pc-input" placeholder="Choose a username" required autocomplete="username">
+          </div>
+          <div class="pc-form-group">
+            <label for="gateRegEmail">Email (optional)</label>
+            <input type="email" id="gateRegEmail" class="pc-input" placeholder="you@example.com" autocomplete="email">
+          </div>
+          <div class="pc-form-group">
+            <label for="gateRegPassword">Password</label>
+            <input type="password" id="gateRegPassword" class="pc-input" placeholder="Min. 6 characters" required autocomplete="new-password">
+          </div>
+          <button type="submit" class="btn-leaf" style="width:100%; justify-content:center;">
+            <i class="fa-solid fa-user-plus"></i> Create Account
+          </button>
+        </form>
+      </div>
+    </section>
+
     <!-- ===================== VIEW 1: HOME DASHBOARD ===================== -->
-    <section class="app-view active hero-section" id="view-home" data-view="home">
+    <section class="app-view hero-section" id="view-home" data-view="home">
       <div class="container">
         <div class="hero-grid">
           <div class="hero-content">
@@ -1333,10 +1402,10 @@
   <!-- Scripts -->
   <script src="js/plantData.js?v=20261203b"></script>
   <script src="js/api.js"></script>
-  <script src="js/auth.js?v=20261205"></script>
-  <script src="js/profile.js"></script>
+  <script src="js/auth.js?v=20261208b"></script>
+  <script src="js/profile.js?v=20261208"></script>
   <script src="js/plants.js?v=20261203b"></script>
   <script src="js/reminders.js?v=20261203b"></script>
-  <script src="js/app.js?v=20261205e"></script>
+  <script src="js/app.js?v=20261208d"></script>
 </body>
 </html>

@@ -3232,3 +3232,230 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Dashboard Auth / Personalized Account Banner ===== */
+.home-auth-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 24px;
+  margin-top: 24px;
+  margin-bottom: 6px;
+  border-radius: 22px;
+  flex-wrap: wrap;
+}
+
+.home-auth-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.home-auth-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(82, 183, 136, 0.22), rgba(45, 106, 79, 0.14));
+  color: var(--emerald-deep);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  flex-shrink: 0;
+}
+
+.dash-user-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(82, 183, 136, 0.55);
+  flex-shrink: 0;
+}
+
+.home-auth-text h3 {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+  color: var(--emerald-deep);
+}
+
+.home-auth-text p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.dash-user-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.dash-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(27, 67, 50, 0.12);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--emerald-deep);
+}
+
+.home-auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ===== Dedicated Logged-Out Auth Gate Page ===== */
+body.pc-guest #mainNavbarWrapper,
+body.pc-guest #siteFooter {
+  display: none !important;
+}
+
+.auth-gate-section.active {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px 16px;
+}
+
+.auth-gate-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 26px 24px;
+  border-radius: 26px;
+  margin: auto 0;
+}
+
+.auth-gate-brand {
+  text-align: center;
+  margin-bottom: 22px;
+}
+
+.auth-gate-logo {
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, var(--leaf-green-500), var(--emerald-deep));
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  margin-bottom: 10px;
+  box-shadow: 0 10px 24px rgba(45, 106, 79, 0.22);
+}
+
+.auth-gate-brand h2 {
+  margin: 0 0 6px;
+  font-size: 1.65rem;
+  color: var(--emerald-deep);
+}
+
+.auth-gate-brand p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+/* ===== Navbar Hover Profile Dropdown ===== */
+.nav-profile-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.nav-profile-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 210px;
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(27, 67, 50, 0.14);
+  box-shadow: 0 16px 36px rgba(15, 45, 32, 0.16);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+  z-index: 1200;
+}
+
+.nav-profile-dropdown::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 0;
+  right: 0;
+  height: 12px;
+}
+
+.nav-profile-menu:hover .nav-profile-dropdown,
+.nav-profile-menu:focus-within .nav-profile-dropdown {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.nav-dropdown-header {
+  padding: 6px 10px 10px;
+  border-bottom: 1px solid rgba(27, 67, 50, 0.1);
+  margin-bottom: 6px;
+}
+
+.nav-dropdown-name {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--emerald-deep);
+}
+
+.nav-dropdown-email {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+.nav-dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--emerald-deep);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.nav-dropdown-item:hover {
+  background: rgba(82, 183, 136, 0.14);
+}
+
+.nav-dropdown-item i {
+  color: var(--leaf-green-600);
+  width: 16px;
+  text-align: center;
+}

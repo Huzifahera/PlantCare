@@ -38,6 +38,8 @@ document.addEventListener('DOMContentLoaded', () => {
     cameraStream: null,
     activeDetailPlantId: null,
     editingLocalPlantId: null,
+    userProfile: null,
+    pendingProtectedView: null,
   };
 
   // ----------------------------------------------------
@@ -147,6 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // View Router (Dedicated Pages)
   // ----------------------------------------------------
   const VALID_VIEWS = new Set([
+    'auth',
     'home',
     'encyclopedia',
     'scanner',
@@ -157,8 +160,29 @@ document.addEventListener('DOMContentLoaded', () => {
     'pricing',
   ]);
 
+  const PROTECTED_VIEWS = new Set(['garden', 'calendar', 'settings']);
+  const PROTECTED_VIEW_LABELS = {
+    garden: 'My Garden',
+    calendar: 'Care Calendar',
+    settings: 'Settings',
+  };
+
   function navigateTo(viewName, { updateHash = true } = {}) {
-    const target = VALID_VIEWS.has(viewName) ? viewName : 'home';
+    let target = VALID_VIEWS.has(viewName) ? viewName : (isUserLoggedIn() ? 'home' : 'auth');
+
+    if (!isUserLoggedIn()) {
+      if (target !== 'auth') {
+        if (PROTECTED_VIEWS.has(target)) {
+          state.pendingProtectedView = target;
+          const label = PROTECTED_VIEW_LABELS[target] || 'this page';
+          showToast(`Please log in to access ${label}.`, '🔒');
+        }
+        target = 'auth';
+      }
+    } else if (target === 'auth') {
+      target = 'home';
+    }
+
     state.currentView = target;
 
     document.querySelectorAll('.app-view').forEach((sec) => {
@@ -187,6 +211,11 @@ document.addEventListener('DOMContentLoaded', () => {
   window.PlantCareRouter = {
     navigateTo,
     getCurrentView: () => state.currentView,
+    consumePendingRoute: () => {
+      const next = state.pendingProtectedView;
+      state.pendingProtectedView = null;
+      return next;
+    },
   };
 
   // Dedicated handler for the navbar and footer brand logos
@@ -212,7 +241,12 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('hashchange', () => {
     const hash = window.location.hash.replace('#', '').trim();
     if (hash === 'login' || hash === 'register') {
-      window.PlantCareAuth?.openAuthModal(hash);
+      if (!isUserLoggedIn()) {
+        navigateTo('auth', { updateHash: false });
+        window.PlantCareAuth?.switchGateTab?.(hash);
+      } else {
+        navigateTo('home');
+      }
     } else if (VALID_VIEWS.has(hash)) {
       navigateTo(hash, { updateHash: false });
     }
@@ -383,9 +417,27 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ----------------------------------------------------
-  // View 1: Home Dashboard (Real Computed Stats)
+  // View 1: Home Dashboard (Real Computed Stats + Auth UI)
   // ----------------------------------------------------
+  function renderDashboardAuthUI() {
+    if (!isUserLoggedIn()) return;
+
+    const profile = state.userProfile || {};
+    const storedUsername = window.PlantCareAPI?.getStoredUsername?.() || 'Gardener';
+    const username = profile.username || storedUsername;
+    const displayName = (profile.full_name || '').trim() || username;
+    const email = (profile.email || '').trim();
+
+    const dropNameEl = document.getElementById('navDropdownDisplayName');
+    const dropEmailEl = document.getElementById('navDropdownEmail');
+    if (dropNameEl) dropNameEl.textContent = displayName;
+    if (dropEmailEl) {
+      dropEmailEl.textContent = email || `@${username}`;
+    }
+  }
+
   function renderHomeDashboard() {
+    renderDashboardAuthUI();
     const plants = getActiveGardenPlants();
     const reminders = getActiveReminders();
 
@@ -2940,7 +2992,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Auth Sync & Initial Boot
   // ----------------------------------------------------
   async function syncAuthenticatedData() {
+    window.PlantCareAuth?.updateNavbarAuthUI?.();
+
     if (!isUserLoggedIn()) {
+      state.userProfile = null;
       state.backendPlants = [];
       state.backendReminders = [];
       state.backendCareLogs = [];
@@ -2956,6 +3011,9 @@ document.addEventListener('DOMContentLoaded', () => {
       renderChatHistory();
       renderHomeDashboard();
       updateSettingsSummary();
+      if (state.currentView !== 'auth') {
+        navigateTo('auth');
+      }
       return;
     }
 
@@ -2970,6 +3028,7 @@ document.addEventListener('DOMContentLoaded', () => {
           window.PlantCareAPI.apiRequest('/api/plants/care-logs/', { method: 'GET' }),
           window.PlantCareAPI.apiRequest('/api/chatbot/', { method: 'GET' }),
         ]);
+        state.userProfile = profile || null;
         state.savedBookmarks = new Set(
           Array.isArray(profile?.favorite_plant_ids) ? profile.favorite_plant_ids : []
         );
@@ -2994,6 +3053,17 @@ document.addEventListener('DOMContentLoaded', () => {
     renderHomeDashboard();
     updateSettingsSummary();
   }
+
+  document.getElementById('navEditProfileBtn')?.addEventListener('click', () => {
+    window.PlantCareProfile?.openProfileModal();
+  });
+
+  window.addEventListener('plantcare:profile-updated', (e) => {
+    if (e.detail) {
+      state.userProfile = e.detail;
+      renderDashboardAuthUI();
+    }
+  });
 
   if (window.PlantCareAuth) {
     window.PlantCareAuth.initAuth({
@@ -3020,9 +3090,14 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(checkDueReminderNotifications, 60000);
 
   const initialHash = window.location.hash.replace('#', '').trim();
-  if (initialHash === 'login' || initialHash === 'register') {
-    window.PlantCareAuth?.openAuthModal(initialHash);
-  } else if (VALID_VIEWS.has(initialHash)) {
+  if (!isUserLoggedIn()) {
+    navigateTo('auth', { updateHash: true });
+    if (initialHash === 'login' || initialHash === 'register') {
+      window.PlantCareAuth?.switchGateTab?.(initialHash);
+    }
+  } else if (initialHash === 'login' || initialHash === 'register' || initialHash === 'auth' || !VALID_VIEWS.has(initialHash)) {
+    navigateTo('home', { updateHash: true });
+  } else {
     navigateTo(initialHash, { updateHash: false });
   }
 
