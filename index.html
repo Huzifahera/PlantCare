@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=20261205">
 </head>
 <body>
 
@@ -486,6 +486,9 @@
                 <option value="false">Pending</option>
                 <option value="true">Completed</option>
               </select>
+              <button type="button" class="btn-glass btn-leaf-sm" id="resetCalendarFiltersBtn" title="Reset calendar filters">
+                <i class="fa-solid fa-rotate-left"></i> Reset
+              </button>
             </div>
           </div>
 
@@ -506,8 +509,16 @@
               <i class="fa-solid fa-plus"></i> Add Task
             </button>
           </form>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px;" id="calendarQuickPresets">
+            <span style="font-size:0.8rem; color:var(--text-muted); font-weight:600;">Quick add for selected plant:</span>
+            <button type="button" class="btn-glass btn-leaf-sm" data-quick-preset="water_today" style="font-size:0.78rem; padding:5px 12px;">💧 Water Today</button>
+            <button type="button" class="btn-glass btn-leaf-sm" data-quick-preset="fertilize_7d" style="font-size:0.78rem; padding:5px 12px;">🧪 Fertilize in 7d</button>
+            <button type="button" class="btn-glass btn-leaf-sm" data-quick-preset="prune_3d" style="font-size:0.78rem; padding:5px 12px;">✂️ Prune in 3d</button>
+          </div>
           <div id="reminderErrorMsg" class="pc-error-msg"></div>
         </div>
+
+        <div id="calendarAlertBanner" style="display:none; margin-bottom:18px;"></div>
 
         <div class="calendar-sections-grid">
           <div class="glass-card calendar-col-card">
@@ -647,6 +658,83 @@
         </div>
       </div>
     </section>
+
+    <!-- ===================== VIEW 8: SUBSCRIPTION PRICING ===================== -->
+    <section class="app-view" id="view-pricing" data-view="pricing" style="padding: 50px 0 90px;">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-tag"><i class="fa-solid fa-crown"></i> Subscription Plans</div>
+          <h2>Choose Your PlantCare Plan</h2>
+          <p>Simple, transparent monthly plans available in USD and BDT.</p>
+        </div>
+
+        <div class="footer-pricing-section" id="footerPricingSection">
+          <div class="pricing-header-row" style="justify-content:flex-end;">
+            <div class="pricing-currency-switch" id="pricingCurrencySwitch" role="group" aria-label="Currency switcher">
+              <button type="button" class="currency-btn active" data-currency="USD">USD ($)</button>
+              <button type="button" class="currency-btn" data-currency="BDT">BDT (৳)</button>
+            </div>
+          </div>
+
+          <div class="pricing-grid">
+            <div class="glass-card pricing-card">
+              <div class="pricing-tier">Starter</div>
+              <div class="pricing-price">
+                <span class="pricing-amount" data-usd="$1" data-bdt="৳120">$1</span>
+                <span class="pricing-period">/ month</span>
+              </div>
+              <p class="pricing-desc">Essential plant care tracking for home window gardens.</p>
+              <ul class="pricing-features">
+                <li><i class="fa-solid fa-check"></i> Track up to 15 garden plants</li>
+                <li><i class="fa-solid fa-check"></i> Full Plant Encyclopedia access</li>
+                <li><i class="fa-solid fa-check"></i> Watering &amp; care reminders</li>
+                <li><i class="fa-solid fa-check"></i> Local browser JSON backup</li>
+              </ul>
+              <button type="button" class="btn-glass pricing-select-btn" data-plan-name="Starter" data-usd="$1/mo" data-bdt="৳120/mo">
+                Choose Starter
+              </button>
+            </div>
+
+            <div class="glass-card pricing-card featured">
+              <span class="pricing-popular-badge">Most Popular</span>
+              <div class="pricing-tier">Pro Botanist</div>
+              <div class="pricing-price">
+                <span class="pricing-amount" data-usd="$2" data-bdt="৳240">$2</span>
+                <span class="pricing-period">/ month</span>
+              </div>
+              <p class="pricing-desc">Full AI plant diagnosis &amp; cloud-synced care schedules.</p>
+              <ul class="pricing-features">
+                <li><i class="fa-solid fa-check"></i> Unlimited garden plants</li>
+                <li><i class="fa-solid fa-check"></i> AI Plant Scanner photo diagnosis</li>
+                <li><i class="fa-solid fa-check"></i> Live AI Botanist chat advisor</li>
+                <li><i class="fa-solid fa-check"></i> Cloud account sync across devices</li>
+              </ul>
+              <button type="button" class="btn-leaf pricing-select-btn" data-plan-name="Pro Botanist" data-usd="$2/mo" data-bdt="৳240/mo">
+                Choose Pro Botanist
+              </button>
+            </div>
+
+            <div class="glass-card pricing-card">
+              <div class="pricing-tier">Garden Studio</div>
+              <div class="pricing-price">
+                <span class="pricing-amount" data-usd="$3" data-bdt="৳360">$3</span>
+                <span class="pricing-period">/ month</span>
+              </div>
+              <p class="pricing-desc">Complete botanical suite for avid collectors &amp; greenhouses.</p>
+              <ul class="pricing-features">
+                <li><i class="fa-solid fa-check"></i> Everything in Pro Botanist</li>
+                <li><i class="fa-solid fa-check"></i> Priority Vision AI processing</li>
+                <li><i class="fa-solid fa-check"></i> Full diagnosis &amp; care log history</li>
+                <li><i class="fa-solid fa-check"></i> Automated due-task notifications</li>
+              </ul>
+              <button type="button" class="btn-leaf-outline pricing-select-btn" data-plan-name="Garden Studio" data-usd="$3/mo" data-bdt="৳360/mo">
+                Choose Studio
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Encyclopedia Plant Detail Glass Modal -->
@@ -768,15 +856,84 @@
         <div class="footer-cta-text">
           <span class="footer-cta-tag"><i class="fa-solid fa-leaf"></i> Smarter Botanical Care</span>
           <h3>Elevate your garden with automated AI intelligence</h3>
-          <p>Diagnose foliage distress, track watering schedules, and consult the AI Botanist in real time — completely free.</p>
+          <p>Diagnose foliage distress, track watering schedules, and consult the AI Botanist in real time.</p>
         </div>
         <div class="footer-cta-buttons">
           <a href="#scanner" data-route="scanner" class="btn-leaf">
             <i class="fa-solid fa-camera"></i> Launch AI Scanner
           </a>
-          <a href="#encyclopedia" data-route="encyclopedia" class="btn-glass">
-            <i class="fa-solid fa-book-open"></i> Explore Species
+          <a href="#pricing" data-route="pricing" class="btn-glass">
+            <i class="fa-solid fa-tags"></i> Pricing
           </a>
+        </div>
+      </div>
+
+      <!-- Footer Pricing Cards (USD & BDT) -->
+      <div class="footer-pricing-section" id="footerPricingOverview">
+        <div class="pricing-header-row">
+          <div>
+            <span class="footer-cta-tag"><i class="fa-solid fa-crown"></i> Subscription Plans</span>
+            <h3>PlantCare Pricing Plans</h3>
+            <p>Choose a monthly plan in USD or BDT, or open the full <a href="#pricing" data-route="pricing" style="color:var(--emerald-deep); font-weight:700; text-decoration:underline;">Pricing page</a>.</p>
+          </div>
+          <div class="pricing-currency-switch" role="group" aria-label="Footer currency switcher">
+            <button type="button" class="currency-btn active" data-currency="USD">USD ($)</button>
+            <button type="button" class="currency-btn" data-currency="BDT">BDT (৳)</button>
+          </div>
+        </div>
+
+        <div class="pricing-grid">
+          <div class="glass-card pricing-card">
+            <div class="pricing-tier">Starter</div>
+            <div class="pricing-price">
+              <span class="pricing-amount" data-usd="$1" data-bdt="৳120">$1</span>
+              <span class="pricing-period">/ month</span>
+            </div>
+            <p class="pricing-desc">Essential plant care tracking for home window gardens.</p>
+            <ul class="pricing-features">
+              <li><i class="fa-solid fa-check"></i> Track up to 15 garden plants</li>
+              <li><i class="fa-solid fa-check"></i> Full Plant Encyclopedia access</li>
+              <li><i class="fa-solid fa-check"></i> Watering &amp; care reminders</li>
+            </ul>
+            <button type="button" class="btn-glass pricing-select-btn" data-plan-name="Starter" data-usd="$1/mo" data-bdt="৳120/mo">
+              Choose Starter
+            </button>
+          </div>
+
+          <div class="glass-card pricing-card featured">
+            <span class="pricing-popular-badge">Most Popular</span>
+            <div class="pricing-tier">Pro Botanist</div>
+            <div class="pricing-price">
+              <span class="pricing-amount" data-usd="$2" data-bdt="৳240">$2</span>
+              <span class="pricing-period">/ month</span>
+            </div>
+            <p class="pricing-desc">Full AI plant diagnosis &amp; cloud-synced care schedules.</p>
+            <ul class="pricing-features">
+              <li><i class="fa-solid fa-check"></i> Unlimited garden plants</li>
+              <li><i class="fa-solid fa-check"></i> AI Plant Scanner photo diagnosis</li>
+              <li><i class="fa-solid fa-check"></i> Live AI Botanist chat advisor</li>
+            </ul>
+            <button type="button" class="btn-leaf pricing-select-btn" data-plan-name="Pro Botanist" data-usd="$2/mo" data-bdt="৳240/mo">
+              Choose Pro Botanist
+            </button>
+          </div>
+
+          <div class="glass-card pricing-card">
+            <div class="pricing-tier">Garden Studio</div>
+            <div class="pricing-price">
+              <span class="pricing-amount" data-usd="$3" data-bdt="৳360">$3</span>
+              <span class="pricing-period">/ month</span>
+            </div>
+            <p class="pricing-desc">Complete botanical suite for collectors &amp; greenhouses.</p>
+            <ul class="pricing-features">
+              <li><i class="fa-solid fa-check"></i> Everything in Pro Botanist</li>
+              <li><i class="fa-solid fa-check"></i> Priority Vision AI processing</li>
+              <li><i class="fa-solid fa-check"></i> Full diagnosis &amp; care history</li>
+            </ul>
+            <button type="button" class="btn-leaf-outline pricing-select-btn" data-plan-name="Garden Studio" data-usd="$3/mo" data-bdt="৳360/mo">
+              Choose Studio
+            </button>
+          </div>
         </div>
       </div>
 
@@ -817,6 +974,7 @@
             <li><a href="#garden" data-route="garden"><i class="fa-solid fa-seedling"></i> Garden Manager</a></li>
             <li><a href="#calendar" data-route="calendar"><i class="fa-solid fa-calendar-check"></i> Care Calendar</a></li>
             <li><a href="#botanist" data-route="botanist"><i class="fa-solid fa-robot"></i> AI Botanist Advisor</a></li>
+            <li><a href="#pricing" data-route="pricing"><i class="fa-solid fa-tags"></i> Pricing</a></li>
           </ul>
         </div>
 
@@ -890,8 +1048,8 @@
           <input type="text" id="regUsername" class="pc-input" required autocomplete="username">
         </div>
         <div class="pc-form-group">
-          <label for="regEmail">Email</label>
-          <input type="email" id="regEmail" class="pc-input" required autocomplete="email">
+          <label for="regEmail">Email <span style="font-weight:400; color:var(--text-muted);">(Optional)</span></label>
+          <input type="email" id="regEmail" class="pc-input" autocomplete="email" placeholder="Optional">
         </div>
         <div class="pc-form-group">
           <label for="regPassword">Password</label>
@@ -993,13 +1151,192 @@
     </div>
   </div>
 
+  <!-- Payment Gateway Modal -->
+  <div class="modal-overlay" id="paymentGatewayModal">
+    <div class="modal-content-glass pg-modal-box">
+      <button class="modal-close-btn" id="pgCloseBtn" aria-label="Close payment gateway">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <div class="pg-header">
+        <div>
+          <div class="pg-lock-badge">
+            <i class="fa-solid fa-shield-halved"></i> PlantCare Secure Checkout
+          </div>
+          <h3 style="margin:0; font-size:1.25rem; color:var(--emerald-deep);">Complete Subscription</h3>
+        </div>
+      </div>
+
+      <div class="pg-summary-bar">
+        <div>
+          <div class="pg-summary-plan" id="pgPlanName">Pro Botanist</div>
+          <div class="pg-summary-sub">Monthly recurring plan</div>
+        </div>
+        <div class="pg-summary-right">
+          <div class="pg-currency-mini" id="pgCurrencySwitch">
+            <button type="button" class="pg-curr-btn active" data-currency="USD">USD</button>
+            <button type="button" class="pg-curr-btn" data-currency="BDT">BDT</button>
+          </div>
+          <div class="pg-summary-amount" id="pgPlanPrice">$2</div>
+        </div>
+      </div>
+
+      <div id="pgErrorMsg" class="pc-error-msg"></div>
+
+      <!-- Step 1: Method & Payment Details -->
+      <div id="pgStepForm">
+        <div class="pg-section-label">
+          <span>Select Payment Method</span>
+          <span id="pgMethodScopeHint" style="font-weight:500; color:var(--text-muted); font-size:0.74rem;">Cards</span>
+        </div>
+
+        <div class="pg-method-grid" id="pgMethodGrid">
+          <button type="button" class="pg-method-card active" data-method="visa">
+            <span class="pg-method-icon"><i class="fa-brands fa-cc-visa"></i></span>
+            <span class="pg-method-name">Visa</span>
+            <span class="pg-method-tag">Card</span>
+          </button>
+          <button type="button" class="pg-method-card" data-method="mastercard">
+            <span class="pg-method-icon"><i class="fa-brands fa-cc-mastercard"></i></span>
+            <span class="pg-method-name">Mastercard</span>
+            <span class="pg-method-tag">Card</span>
+          </button>
+          <button type="button" class="pg-method-card" data-method="amex">
+            <span class="pg-method-icon"><i class="fa-brands fa-cc-amex"></i></span>
+            <span class="pg-method-name">American Express</span>
+            <span class="pg-method-tag">Card</span>
+          </button>
+          <button type="button" class="pg-method-card pg-bdt-only" data-method="bkash" style="display:none;">
+            <span class="pg-method-icon"><i class="fa-solid fa-mobile-screen-button"></i></span>
+            <span class="pg-method-name">bKash</span>
+            <span class="pg-method-tag">BDT Wallet</span>
+          </button>
+          <button type="button" class="pg-method-card pg-bdt-only" data-method="nagad" style="display:none;">
+            <span class="pg-method-icon"><i class="fa-solid fa-wallet"></i></span>
+            <span class="pg-method-name">Nagad</span>
+            <span class="pg-method-tag">BDT Wallet</span>
+          </button>
+          <button type="button" class="pg-method-card pg-bdt-only" data-method="rocket" style="display:none;">
+            <span class="pg-method-icon"><i class="fa-solid fa-rocket"></i></span>
+            <span class="pg-method-name">Rocket</span>
+            <span class="pg-method-tag">BDT Wallet</span>
+          </button>
+        </div>
+
+        <form id="pgPaymentForm" novalidate>
+          <!-- Card Payment Inputs -->
+          <div id="pgCardFields">
+            <div class="pg-demo-fill-row">
+              <span style="font-size:0.78rem; color:var(--text-secondary); font-weight:600;" id="pgCardTypeLabel">Visa Card Details</span>
+              <button type="button" class="pg-demo-btn" id="pgFillDemoCardBtn">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Fill Demo Card
+              </button>
+            </div>
+            <div class="pc-form-group">
+              <label for="pgCardName">Cardholder Name *</label>
+              <input type="text" id="pgCardName" class="pc-input" placeholder="e.g. Alex Rivera" autocomplete="cc-name">
+            </div>
+            <div class="pc-form-group">
+              <label for="pgCardNumber">Card Number *</label>
+              <input type="text" id="pgCardNumber" class="pc-input" placeholder="4242 4242 4242 4242" maxlength="19" inputmode="numeric" autocomplete="cc-number">
+            </div>
+            <div class="pg-row-2">
+              <div class="pc-form-group">
+                <label for="pgCardExpiry">Expiry (MM/YY) *</label>
+                <input type="text" id="pgCardExpiry" class="pc-input" placeholder="12/28" maxlength="5" inputmode="numeric" autocomplete="cc-exp">
+              </div>
+              <div class="pc-form-group">
+                <label for="pgCardCvc" id="pgCardCvcLabel">CVC (3 digits) *</label>
+                <input type="password" id="pgCardCvc" class="pc-input" placeholder="123" maxlength="4" inputmode="numeric" autocomplete="cc-csc">
+              </div>
+            </div>
+            <div class="pc-form-group">
+              <label for="pgCardPhone">Phone Number *</label>
+              <input type="tel" id="pgCardPhone" class="pc-input" placeholder="e.g. +880 1712-345678 or +1 555-0199" autocomplete="tel">
+            </div>
+          </div>
+
+          <!-- BDT Mobile Wallet Inputs (bKash / Nagad / Rocket) -->
+          <div id="pgWalletFields" style="display:none;">
+            <div class="pg-demo-fill-row">
+              <span style="font-size:0.78rem; color:var(--text-secondary); font-weight:600;" id="pgWalletTypeLabel">bKash Account Details</span>
+              <button type="button" class="pg-demo-btn" id="pgFillDemoWalletBtn">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Fill Demo Number
+              </button>
+            </div>
+            <div class="pc-form-group">
+              <label for="pgWalletPhone">Mobile Account Number (BD) *</label>
+              <input type="tel" id="pgWalletPhone" class="pc-input" placeholder="017XXXXXXXX" maxlength="14" inputmode="tel">
+            </div>
+            <div class="pc-form-group">
+              <label for="pgWalletPin">Wallet PIN *</label>
+              <input type="password" id="pgWalletPin" class="pc-input" placeholder="Enter 4 or 5 digit PIN" maxlength="5" inputmode="numeric">
+            </div>
+          </div>
+
+          <button type="submit" class="btn-leaf" id="pgPaySubmitBtn" style="width:100%; justify-content:center; margin-top:4px;">
+            <i class="fa-solid fa-lock"></i> Pay $2 Now
+          </button>
+        </form>
+      </div>
+
+      <!-- Step 2: OTP / 3D-Secure Verification -->
+      <div id="pgStepOtp" style="display:none;">
+        <div class="pg-otp-box">
+          <div style="font-size:1.5rem; color:var(--leaf-green-600); margin-bottom:6px;">
+            <i class="fa-solid fa-comment-sms"></i>
+          </div>
+          <h4 style="margin:0 0 4px; color:var(--emerald-deep);">Gateway Verification</h4>
+          <p id="pgOtpPromptText" style="font-size:0.84rem; color:var(--text-secondary); margin:0;">
+            Enter the 6-digit verification code sent to your phone.
+          </p>
+          <div class="pg-otp-hint" id="pgDemoOtpHint">Verification Code: 482910</div>
+          <div class="pc-form-group" style="text-align:left; margin-bottom:6px;">
+            <label for="pgOtpInput">6-Digit OTP Code *</label>
+            <input type="text" id="pgOtpInput" class="pc-input" placeholder="Enter 6-digit code" maxlength="6" inputmode="numeric" style="text-align:center; font-weight:700; letter-spacing:0.2em;">
+          </div>
+          <div class="pg-otp-actions">
+            <button type="button" class="btn-glass" id="pgOtpBackBtn" style="flex:1; justify-content:center;">Back</button>
+            <button type="button" class="btn-leaf" id="pgOtpVerifyBtn" style="flex:2; justify-content:center;">
+              <i class="fa-solid fa-check-double"></i> Verify &amp; Pay
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Payment Receipt -->
+      <div id="pgStepSuccess" style="display:none;">
+        <div class="pg-receipt-card">
+          <div class="pg-receipt-icon">
+            <i class="fa-solid fa-check"></i>
+          </div>
+          <h4 style="margin:0 0 4px; color:var(--emerald-deep); font-size:1.2rem;">Payment Successful!</h4>
+          <p style="margin:0; font-size:0.84rem; color:var(--text-secondary);">Your PlantCare subscription is now active.</p>
+
+          <div class="pg-receipt-rows">
+            <div class="pg-receipt-row"><span>Transaction ID</span><span id="pgReceiptTxnId">TXN-PC-000000</span></div>
+            <div class="pg-receipt-row"><span>Plan</span><span id="pgReceiptPlan">Pro Botanist</span></div>
+            <div class="pg-receipt-row"><span>Amount Paid</span><span id="pgReceiptAmount">$2 / month</span></div>
+            <div class="pg-receipt-row"><span>Method</span><span id="pgReceiptMethod">Visa •••• 4242</span></div>
+            <div class="pg-receipt-row"><span>Phone Number</span><span id="pgReceiptPhone">+880 1712-345678</span></div>
+            <div class="pg-receipt-row"><span>Date</span><span id="pgReceiptDate">Just now</span></div>
+          </div>
+
+          <button type="button" class="btn-leaf" id="pgDoneBtn" style="width:100%; justify-content:center;">
+            <i class="fa-solid fa-seedling"></i> Continue to PlantCare
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Scripts -->
-  <script src="js/plantData.js"></script>
+  <script src="js/plantData.js?v=20261203b"></script>
   <script src="js/api.js"></script>
-  <script src="js/auth.js"></script>
+  <script src="js/auth.js?v=20261205"></script>
   <script src="js/profile.js"></script>
-  <script src="js/plants.js"></script>
-  <script src="js/reminders.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/plants.js?v=20261203b"></script>
+  <script src="js/reminders.js?v=20261203b"></script>
+  <script src="js/app.js?v=20261205e"></script>
 </body>
 </html>

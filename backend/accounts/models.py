@@ -32,6 +32,11 @@ class UserProfile(models.Model):
         null=True
     )
 
+    favorite_plant_ids = models.JSONField(
+        default=list,
+        blank=True
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)

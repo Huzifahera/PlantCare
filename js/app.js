@@ -85,6 +85,34 @@ document.addEventListener('DOMContentLoaded', () => {
     return Boolean(window.PlantCareAPI && window.PlantCareAPI.isAuthenticated());
   }
 
+  async function postWithOptionalAuth(endpoint, body) {
+    if (window.PlantCareAPI) {
+      if (isUserLoggedIn()) {
+        try {
+          return await window.PlantCareAPI.apiRequest(endpoint, { method: 'POST', body });
+        } catch (err) {
+          if (err.message && err.message.includes('Session expired')) {
+            return await window.PlantCareAPI.apiRequest(endpoint, { method: 'POST', body, auth: false });
+          }
+          throw err;
+        }
+      }
+      return await window.PlantCareAPI.apiRequest(endpoint, { method: 'POST', body, auth: false });
+    }
+
+    const isFormData = body instanceof FormData;
+    const resp = await fetch(`${API_BASE}${endpoint}`, {
+      method: 'POST',
+      headers: isFormData ? {} : { 'Content-Type': 'application/json' },
+      body: isFormData ? body : JSON.stringify(body),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data.detail || data.image?.[0] || data.message?.[0] || `Server error (${resp.status})`);
+    }
+    return data;
+  }
+
   function showToast(message, icon = '🌱') {
     let container = document.getElementById('toastContainer');
     if (!container) {
@@ -126,6 +154,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'calendar',
     'botanist',
     'settings',
+    'pricing',
   ]);
 
   function navigateTo(viewName, { updateHash = true } = {}) {
@@ -182,7 +211,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.addEventListener('hashchange', () => {
     const hash = window.location.hash.replace('#', '').trim();
-    if (VALID_VIEWS.has(hash)) {
+    if (hash === 'login' || hash === 'register') {
+      window.PlantCareAuth?.openAuthModal(hash);
+    } else if (VALID_VIEWS.has(hash)) {
       navigateTo(hash, { updateHash: false });
     }
   });
@@ -234,7 +265,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (lastWaterLog) {
       const daysSince = Math.floor(
         (Date.now() - new Date(lastWaterLog.date || lastWaterLog.care_date).getTime()) /
-          (1000 * 60 * 60 * 24)
+        (1000 * 60 * 60 * 24)
       );
       return 7 - Math.max(0, daysSince);
     }
@@ -457,7 +488,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <strong>${escapeHtml(r.title)}</strong>
               <div style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(r.plant_name || 'Plant')} • ${new Date(r.reminder_date).toLocaleDateString()}</div>
             </div>
-            <div style="display:flex; align-items:center; gap:6px;">
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0; white-space:nowrap;">
               <span class="pc-type-pill">${escapeHtml(r.reminder_type)}</span>
               <button type="button" class="btn-glass btn-leaf-sm" data-home-complete-reminder="${escapeHtml(String(r.id))}" title="Mark task complete">Done</button>
             </div>
@@ -853,9 +884,21 @@ document.addEventListener('DOMContentLoaded', () => {
           state.savedBookmarks.add(id);
           showToast('Saved to favorites!', '❤️');
         }
-        saveJsonStorage(STORAGE_KEYS.bookmarks, [...state.savedBookmarks]);
+        if (isUserLoggedIn() && window.PlantCareAPI) {
+          try {
+            await window.PlantCareAPI.apiRequest('/api/accounts/profile/', {
+              method: 'PATCH',
+              body: { favorite_plant_ids: [...state.savedBookmarks] },
+            });
+          } catch (err) {
+            showToast(err.message, '⚠️');
+          }
+        } else {
+          saveJsonStorage(STORAGE_KEYS.bookmarks, [...state.savedBookmarks]);
+        }
         renderPlantGallery();
         renderHomeDashboard();
+        updateSettingsSummary();
         return;
       }
 
@@ -1073,21 +1116,8 @@ document.addEventListener('DOMContentLoaded', () => {
       formData.append('plant_id', scanPlantSelectEl.value);
     }
 
-    const headers = {};
-    const token = window.PlantCareAPI?.getAccessToken();
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
     try {
-      const response = await fetch(DIAGNOSIS_API_URL, {
-        method: 'POST',
-        headers,
-        body: formData,
-      });
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(data.detail || data.image?.[0] || `Server error (${response.status})`);
-      }
+      const data = await postWithOptionalAuth('/api/diagnosis/analyze/', formData);
 
       applyScanData({
         id: 'ai-' + Date.now(),
@@ -1389,8 +1419,8 @@ document.addEventListener('DOMContentLoaded', () => {
         (p.location || '').toLowerCase().includes(q);
       const needsWater = p.isBackend
         ? (typeof p.daysUntilWater === 'number' && p.daysUntilWater <= 0) ||
-          p.healthStatus === 'unhealthy' ||
-          p.healthStatus === 'critical'
+        p.healthStatus === 'unhealthy' ||
+        p.healthStatus === 'critical'
         : daysUntil(p.nextWaterDueAt) <= 0;
 
       if (state.gardenHealthFilter === 'needs_water') return matchesQ && needsWater;
@@ -1578,15 +1608,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     historyEl.innerHTML = history.length
       ? history
-          .slice(0, 15)
-          .map(
-            (h) => `
+        .slice(0, 15)
+        .map(
+          (h) => `
           <div class="care-history-entry">
             <strong style="text-transform:capitalize;">${escapeHtml(h.type)}</strong> — ${new Date(h.date).toLocaleString()}
             ${h.notes ? `<div style="color:var(--text-muted);">${escapeHtml(h.notes)}</div>` : ''}
           </div>`
-          )
-          .join('')
+        )
+        .join('')
       : `<p style="color:var(--text-muted); font-size:0.85rem;">No care activities logged yet.</p>`;
 
     gardenDetailModal.classList.add('active');
@@ -1851,8 +1881,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const renderList = (arr, emptyMsg) =>
       arr.length
         ? arr
-            .map(
-              (r) => `
+          .map(
+            (r) => `
           <div class="pc-reminder-item ${r.is_completed ? 'completed' : ''}">
             <div class="pc-reminder-main">
               <strong>${escapeHtml(r.title)}</strong>
@@ -1863,26 +1893,117 @@ document.addEventListener('DOMContentLoaded', () => {
               ${r.description ? `<div style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(r.description)}</div>` : ''}
             </div>
             <div class="pc-reminder-actions">
-              ${
-                !r.is_completed
-                  ? `<button type="button" class="btn-leaf btn-leaf-sm" data-cal-action="complete" data-id="${escapeHtml(String(r.id))}" title="Mark complete"><i class="fa-solid fa-check"></i></button>`
-                  : `<button type="button" class="btn-glass btn-leaf-sm" data-cal-action="reopen" data-id="${escapeHtml(String(r.id))}" title="Move back to pending"><i class="fa-solid fa-rotate-left"></i></button>`
+              ${!r.is_completed
+                ? `<button type="button" class="btn-leaf btn-leaf-sm" data-cal-action="complete" data-id="${escapeHtml(String(r.id))}" title="Mark complete"><i class="fa-solid fa-check"></i></button>`
+                : `<button type="button" class="btn-glass btn-leaf-sm" data-cal-action="reopen" data-id="${escapeHtml(String(r.id))}" title="Move back to pending"><i class="fa-solid fa-rotate-left"></i></button>`
               }
               <button type="button" class="btn-glass" style="padding:6px 10px; color:#ff7675;" data-cal-action="delete" data-id="${escapeHtml(String(r.id))}" title="Delete task"><i class="fa-solid fa-trash-can"></i></button>
             </div>
           </div>`
-            )
-            .join('')
+          )
+          .join('')
         : `<p style="color:var(--text-muted); font-size:0.85rem;">${emptyMsg}</p>`;
 
     overdueEl.innerHTML = renderList(overdue, 'No overdue tasks.');
     upcomingEl.innerHTML = renderList(upcoming, 'No upcoming tasks.');
     completedEl.innerHTML = renderList(completed, 'No completed tasks yet.');
+
+    const alertBannerEl = document.getElementById('calendarAlertBanner');
+    if (alertBannerEl) {
+      if (overdue.length > 0) {
+        const nextDue = overdue[0];
+        alertBannerEl.style.display = 'block';
+        alertBannerEl.innerHTML = `
+          <div class="glass-card" style="padding:14px 18px; border-left:4px solid #d63031; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+            <div>
+              <strong style="color:#d63031;"><i class="fa-solid fa-bell"></i> ${overdue.length} Care Task${overdue.length === 1 ? '' : 's'} Due Now</strong>
+              <div style="font-size:0.86rem; color:var(--text-secondary);">Next up: <strong>${escapeHtml(nextDue.title)}</strong> (${escapeHtml(nextDue.plant_name || 'Plant')})</div>
+            </div>
+            <button type="button" class="btn-leaf btn-leaf-sm" data-cal-action="complete" data-id="${escapeHtml(String(nextDue.id))}">
+              <i class="fa-solid fa-check"></i> Complete Now
+            </button>
+          </div>`;
+      } else {
+        alertBannerEl.style.display = 'none';
+        alertBannerEl.innerHTML = '';
+      }
+    }
   }
 
   document.getElementById('reminderFilterPlant')?.addEventListener('change', renderCareCalendar);
   document.getElementById('reminderFilterType')?.addEventListener('change', renderCareCalendar);
   document.getElementById('reminderFilterStatus')?.addEventListener('change', renderCareCalendar);
+
+  document.getElementById('resetCalendarFiltersBtn')?.addEventListener('click', () => {
+    const pEl = document.getElementById('reminderFilterPlant');
+    const tEl = document.getElementById('reminderFilterType');
+    const sEl = document.getElementById('reminderFilterStatus');
+    if (pEl) pEl.value = '';
+    if (tEl) tEl.value = '';
+    if (sEl) sEl.value = '';
+    renderCareCalendar();
+    showToast('Calendar filters reset.', '🔄');
+  });
+
+  document.getElementById('calendarQuickPresets')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-quick-preset]');
+    if (!btn) return;
+    const preset = btn.getAttribute('data-quick-preset');
+    const plantSel = document.getElementById('reminderPlantSelect');
+    const plantId = plantSel?.value;
+    if (!plantId) {
+      showToast('Please add a plant to My Garden first.', '⚠️');
+      return;
+    }
+    const plantObj = getActiveGardenPlants().find((p) => String(p.id) === String(plantId));
+    const plantName = plantObj ? plantObj.nickname || plantObj.plantName : 'Plant';
+
+    let title = `Water ${plantName}`;
+    let reminderType = 'watering';
+    let targetDate = new Date(Date.now() + 5 * 60 * 1000); // 5 mins from now (Today)
+    if (preset === 'fertilize_7d') {
+      title = `Fertilize ${plantName}`;
+      reminderType = 'fertilizing';
+      targetDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    } else if (preset === 'prune_3d') {
+      title = `Prune ${plantName}`;
+      reminderType = 'pruning';
+      targetDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+    }
+
+    if (isUserLoggedIn() && window.PlantCareReminders) {
+      try {
+        await window.PlantCareReminders.createReminder({
+          plant: Number(plantId),
+          title,
+          reminder_type: reminderType,
+          reminder_date: targetDate.toISOString(),
+          description: 'Quick-scheduled from Care Calendar',
+        });
+        state.backendReminders = await window.PlantCareReminders.fetchReminders();
+      } catch (err) {
+        showToast(err.message, '⚠️');
+        return;
+      }
+    } else {
+      state.localReminders.unshift({
+        id: 'rem-' + Date.now(),
+        plant: plantId,
+        plant_name: plantName,
+        title,
+        reminder_type: reminderType,
+        reminder_date: targetDate.toISOString(),
+        description: 'Quick-scheduled from Care Calendar',
+        is_completed: false,
+      });
+      saveJsonStorage(STORAGE_KEYS.reminders, state.localReminders);
+    }
+
+    renderCareCalendar();
+    renderHomeDashboard();
+    checkDueReminderNotifications();
+    showToast(`Scheduled: ${title}`, '📅');
+  });
 
   document.getElementById('clearCompletedRemindersBtn')?.addEventListener('click', async () => {
     const completedItems = getActiveReminders().filter((r) => r.is_completed);
@@ -1996,7 +2117,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   function checkDueReminderNotifications() {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const now = Date.now();
     let notified = [];
     try {
@@ -2011,10 +2131,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (dueItems.length === 0) return;
 
+    const osPermitted = 'Notification' in window && Notification.permission === 'granted';
     dueItems.slice(0, 3).forEach((r) => {
-      new Notification(`PlantCare Reminder: ${r.title}`, {
-        body: `${r.plant_name || 'Your plant'} (${r.reminder_type}) is due now.`,
-      });
+      showToast(`Due Care Task: ${r.title} (${r.plant_name || 'Plant'})`, '🔔');
+      if (osPermitted) {
+        new Notification(`PlantCare Reminder: ${r.title}`, {
+          body: `${r.plant_name || 'Your plant'} (${r.reminder_type}) is due now.`,
+        });
+      }
       notifiedSet.add(String(r.id));
     });
 
@@ -2029,17 +2153,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const labelEl = document.getElementById('notifStatusText');
     const settingsStatusEl = document.getElementById('settingsNotifStatus');
 
-    let calendarText = 'Enable Notifications';
-    let settingsText = 'Not Enabled (Prompt)';
+    let calendarText = 'Enable Alerts';
+    let settingsText = 'In-App Active (Click to Enable OS Popups)';
     if (!('Notification' in window)) {
-      calendarText = 'Not Supported';
-      settingsText = 'Unsupported';
+      calendarText = 'In-App Alerts Active';
+      settingsText = 'In-App Active (OS Unsupported)';
     } else if (Notification.permission === 'granted') {
-      calendarText = 'Notifications Enabled';
-      settingsText = 'Granted';
+      calendarText = 'OS + In-App Alerts On';
+      settingsText = 'OS + In-App Active';
     } else if (Notification.permission === 'denied') {
-      calendarText = 'Notifications Blocked';
-      settingsText = 'Blocked by Browser';
+      calendarText = 'In-App Alerts Active';
+      settingsText = 'In-App Active (OS Blocked in Browser)';
     }
 
     if (labelEl) labelEl.textContent = calendarText;
@@ -2048,18 +2172,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function requestBrowserNotifications() {
     if (!('Notification' in window)) {
-      showToast('This browser does not support desktop notifications.', '⚠️');
+      checkDueReminderNotifications();
+      showToast('In-app care alerts are active!', '🔔');
       return;
     }
-    const perm = await Notification.requestPermission();
+
+    if (Notification.permission === 'denied') {
+      checkDueReminderNotifications();
+      showToast(
+        'In-app care alerts are active! To also allow desktop popups, enable Notifications in your browser address-bar site settings.',
+        '🔔'
+      );
+      return;
+    }
+
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     updateNotificationStatusUI();
     if (perm === 'granted') {
       new Notification('PlantCare Notifications Enabled', {
-        body: 'You will receive alerts for upcoming care tasks while PlantCare is open.',
+        body: 'You will receive desktop & in-app alerts for due care tasks.',
       });
-      showToast('Browser notifications enabled!', '🔔');
+      checkDueReminderNotifications();
+      showToast('OS + In-App notifications enabled!', '🔔');
     } else {
-      showToast('Notification permission was not granted. Care Calendar remains fully usable.', 'ℹ️');
+      checkDueReminderNotifications();
+      showToast('In-app care alerts remain active while PlantCare is open.', '🔔');
     }
   }
 
@@ -2119,10 +2256,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (chatHistoryEl) chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
 
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      const token = window.PlantCareAPI?.getAccessToken();
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
       const payload = {
         message: cleanQuery,
         history: historyForLLM,
@@ -2133,17 +2266,8 @@ document.addEventListener('DOMContentLoaded', () => {
         payload.message = `[Context: my plant "${selectedPlant.nickname || selectedPlant.plantName}", location: ${selectedPlant.location || 'home'}, health: ${selectedPlant.healthStatus || 'healthy'}] ${cleanQuery}`;
       }
 
-      const resp = await fetch(CHATBOT_ASK_URL, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-      });
-      const data = await resp.json().catch(() => ({}));
+      const data = await postWithOptionalAuth('/api/chatbot/ask/', payload);
       typingBubble.remove();
-
-      if (!resp.ok) {
-        throw new Error(data.detail || data.message?.[0] || `Server error (${resp.status})`);
-      }
 
       state.chatMessages.push({ role: 'assistant', content: data.reply });
       if (!isUserLoggedIn()) {
@@ -2338,6 +2462,461 @@ document.addEventListener('DOMContentLoaded', () => {
     if (settingsSysEl) settingsSysEl.textContent = label;
   }
 
+  // Subscription Pricing & Interactive Payment Gateway (USD / BDT + Cards & bKash/Nagad/Rocket)
+  let activePricingCurrency = 'USD';
+
+  function syncCurrencyUI(currency) {
+    activePricingCurrency = currency === 'BDT' ? 'BDT' : 'USD';
+    document.querySelectorAll('.pricing-currency-switch .currency-btn').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-currency') === activePricingCurrency);
+    });
+    const attr = activePricingCurrency === 'BDT' ? 'data-bdt' : 'data-usd';
+    document.querySelectorAll('.pricing-amount').forEach((el) => {
+      el.textContent = el.getAttribute(attr) || el.textContent;
+    });
+    document.querySelectorAll('#pgCurrencySwitch .pg-curr-btn').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-currency') === activePricingCurrency);
+    });
+  }
+
+  document.querySelectorAll('.pricing-currency-switch .currency-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      syncCurrencyUI(btn.getAttribute('data-currency') || 'USD');
+    });
+  });
+
+  // Payment Gateway Elements & State
+  const pgModal = document.getElementById('paymentGatewayModal');
+  const pgCloseBtn = document.getElementById('pgCloseBtn');
+  const pgPlanNameEl = document.getElementById('pgPlanName');
+  const pgPlanPriceEl = document.getElementById('pgPlanPrice');
+  const pgErrorMsg = document.getElementById('pgErrorMsg');
+  const pgStepForm = document.getElementById('pgStepForm');
+  const pgStepOtp = document.getElementById('pgStepOtp');
+  const pgStepSuccess = document.getElementById('pgStepSuccess');
+  const pgMethodScopeHint = document.getElementById('pgMethodScopeHint');
+  const pgCardFields = document.getElementById('pgCardFields');
+  const pgWalletFields = document.getElementById('pgWalletFields');
+  const pgCardTypeLabel = document.getElementById('pgCardTypeLabel');
+  const pgWalletTypeLabel = document.getElementById('pgWalletTypeLabel');
+  const pgCardCvcLabel = document.getElementById('pgCardCvcLabel');
+  const pgCardNameInput = document.getElementById('pgCardName');
+  const pgCardNumberInput = document.getElementById('pgCardNumber');
+  const pgCardExpiryInput = document.getElementById('pgCardExpiry');
+  const pgCardCvcInput = document.getElementById('pgCardCvc');
+  const pgCardPhoneInput = document.getElementById('pgCardPhone');
+  const pgWalletPhoneInput = document.getElementById('pgWalletPhone');
+  const pgWalletPinInput = document.getElementById('pgWalletPin');
+  const pgPaySubmitBtn = document.getElementById('pgPaySubmitBtn');
+  const pgOtpInput = document.getElementById('pgOtpInput');
+  const pgDemoOtpHint = document.getElementById('pgDemoOtpHint');
+  const pgOtpPromptText = document.getElementById('pgOtpPromptText');
+
+  const pgState = {
+    planName: 'Pro Botanist',
+    usdPrice: '$2',
+    bdtPrice: '৳240',
+    method: 'visa',
+    generatedOtp: '',
+    pendingSummary: null,
+  };
+
+  const PG_METHOD_META = {
+    visa: { label: 'Visa', kind: 'card', demoCard: '4242 4242 4242 4242', cvc: '424', cvcLen: 3 },
+    mastercard: { label: 'Mastercard', kind: 'card', demoCard: '5555 5555 5555 4444', cvc: '555', cvcLen: 3 },
+    amex: { label: 'American Express', kind: 'card', demoCard: '3782 822463 10005', cvc: '1234', cvcLen: 4 },
+    bkash: { label: 'bKash', kind: 'wallet', demoPhone: '01712345678', demoPin: '12345' },
+    nagad: { label: 'Nagad', kind: 'wallet', demoPhone: '01812345678', demoPin: '1234' },
+    rocket: { label: 'Rocket', kind: 'wallet', demoPhone: '01912345678', demoPin: '1234' },
+  };
+
+  function showPgError(msg) {
+    if (!pgErrorMsg) return;
+    if (!msg) {
+      pgErrorMsg.textContent = '';
+      pgErrorMsg.style.display = 'none';
+      return;
+    }
+    pgErrorMsg.textContent = msg;
+    pgErrorMsg.style.display = 'block';
+  }
+
+  function isValidLuhn(digits) {
+    let sum = 0;
+    let shouldDouble = false;
+    for (let i = digits.length - 1; i >= 0; i -= 1) {
+      let d = parseInt(digits[i], 10);
+      if (Number.isNaN(d)) return false;
+      if (shouldDouble) {
+        d *= 2;
+        if (d > 9) d -= 9;
+      }
+      sum += d;
+      shouldDouble = !shouldDouble;
+    }
+    return sum % 10 === 0;
+  }
+
+  function formatCardNumberValue(rawDigits, method) {
+    const d = rawDigits.replace(/\D/g, '');
+    if (method === 'amex') {
+      const sliced = d.slice(0, 15);
+      const p1 = sliced.slice(0, 4);
+      const p2 = sliced.slice(4, 10);
+      const p3 = sliced.slice(10, 15);
+      return [p1, p2, p3].filter(Boolean).join(' ');
+    }
+    const sliced = d.slice(0, 16);
+    return sliced.replace(/(.{4})/g, '$1 ').trim();
+  }
+
+  function getActivePriceText() {
+    return activePricingCurrency === 'BDT' ? pgState.bdtPrice : pgState.usdPrice;
+  }
+
+  function refreshPgModalView() {
+    const isBdt = activePricingCurrency === 'BDT';
+    const priceText = getActivePriceText();
+    if (pgPlanNameEl) pgPlanNameEl.textContent = pgState.planName;
+    if (pgPlanPriceEl) pgPlanPriceEl.textContent = priceText;
+    if (pgMethodScopeHint) {
+      pgMethodScopeHint.textContent = isBdt ? 'Cards + bKash / Nagad / Rocket' : 'International Cards';
+    }
+
+    document.querySelectorAll('#pgMethodGrid .pg-bdt-only').forEach((btn) => {
+      btn.style.display = isBdt ? 'flex' : 'none';
+    });
+
+    if (!isBdt && PG_METHOD_META[pgState.method]?.kind === 'wallet') {
+      pgState.method = 'visa';
+    }
+
+    document.querySelectorAll('#pgMethodGrid .pg-method-card').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-method') === pgState.method);
+    });
+
+    const meta = PG_METHOD_META[pgState.method] || PG_METHOD_META.visa;
+    const isWallet = meta.kind === 'wallet';
+
+    if (pgCardFields) pgCardFields.style.display = isWallet ? 'none' : 'block';
+    if (pgWalletFields) pgWalletFields.style.display = isWallet ? 'block' : 'none';
+
+    if (!isWallet) {
+      if (pgCardTypeLabel) pgCardTypeLabel.textContent = `${meta.label} Card Details`;
+      if (pgCardCvcLabel) pgCardCvcLabel.textContent = `CVC (${meta.cvcLen} digits) *`;
+      if (pgCardCvcInput) {
+        pgCardCvcInput.maxLength = meta.cvcLen;
+        pgCardCvcInput.placeholder = meta.cvc;
+      }
+      if (pgCardNumberInput) {
+        pgCardNumberInput.maxLength = pgState.method === 'amex' ? 17 : 19;
+        pgCardNumberInput.placeholder = meta.demoCard;
+        if (pgCardNumberInput.value) {
+          pgCardNumberInput.value = formatCardNumberValue(pgCardNumberInput.value, pgState.method);
+        }
+      }
+    } else {
+      if (pgWalletTypeLabel) pgWalletTypeLabel.textContent = `${meta.label} Account Details`;
+    }
+
+    if (pgPaySubmitBtn) {
+      pgPaySubmitBtn.innerHTML = `<i class="fa-solid fa-lock"></i> Pay ${priceText} Now`;
+    }
+  }
+
+  function applyActiveSubscriptionBadges() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('plantcare_active_subscription') || 'null');
+      if (!saved || !saved.planName) return;
+      document.querySelectorAll('.pricing-select-btn').forEach((btn) => {
+        const plan = btn.getAttribute('data-plan-name');
+        if (plan === saved.planName) {
+          btn.innerHTML = `<i class="fa-solid fa-circle-check"></i> Active: ${plan}`;
+        }
+      });
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function openPaymentGateway(planName, usdPrice, bdtPrice) {
+    if (!pgModal) return;
+    pgState.planName = planName || 'Pro Botanist';
+    pgState.usdPrice = usdPrice || '$2';
+    pgState.bdtPrice = bdtPrice || '৳240';
+    pgState.pendingSummary = null;
+    showPgError('');
+
+    if (pgStepForm) pgStepForm.style.display = 'block';
+    if (pgStepOtp) pgStepOtp.style.display = 'none';
+    if (pgStepSuccess) pgStepSuccess.style.display = 'none';
+    if (pgOtpInput) pgOtpInput.value = '';
+
+    refreshPgModalView();
+    pgModal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closePaymentGateway() {
+    if (!pgModal) return;
+    pgModal.classList.remove('active');
+    document.body.style.overflow = '';
+    showPgError('');
+  }
+
+  if (pgCloseBtn) pgCloseBtn.addEventListener('click', closePaymentGateway);
+  if (pgModal) {
+    pgModal.addEventListener('click', (e) => {
+      if (e.target === pgModal) closePaymentGateway();
+    });
+  }
+
+  document.querySelectorAll('#pgCurrencySwitch .pg-curr-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      syncCurrencyUI(btn.getAttribute('data-currency') || 'USD');
+      showPgError('');
+      refreshPgModalView();
+    });
+  });
+
+  document.querySelectorAll('#pgMethodGrid .pg-method-card').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      pgState.method = btn.getAttribute('data-method') || 'visa';
+      showPgError('');
+      refreshPgModalView();
+    });
+  });
+
+  if (pgCardNumberInput) {
+    pgCardNumberInput.addEventListener('input', () => {
+      pgCardNumberInput.value = formatCardNumberValue(pgCardNumberInput.value, pgState.method);
+    });
+  }
+
+  if (pgCardExpiryInput) {
+    pgCardExpiryInput.addEventListener('input', () => {
+      const d = pgCardExpiryInput.value.replace(/\D/g, '').slice(0, 4);
+      pgCardExpiryInput.value = d.length >= 3 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+    });
+  }
+
+  const pgFillDemoCardBtn = document.getElementById('pgFillDemoCardBtn');
+  if (pgFillDemoCardBtn) {
+    pgFillDemoCardBtn.addEventListener('click', () => {
+      const meta = PG_METHOD_META[pgState.method] || PG_METHOD_META.visa;
+      if (pgCardNameInput) pgCardNameInput.value = 'Alex Rivera';
+      if (pgCardNumberInput) pgCardNumberInput.value = meta.demoCard;
+      if (pgCardExpiryInput) pgCardExpiryInput.value = '12/28';
+      if (pgCardCvcInput) pgCardCvcInput.value = meta.cvc;
+      if (pgCardPhoneInput) pgCardPhoneInput.value = activePricingCurrency === 'BDT' ? '+880 1712-345678' : '+1 555-0199';
+      showPgError('');
+    });
+  }
+
+  const pgFillDemoWalletBtn = document.getElementById('pgFillDemoWalletBtn');
+  if (pgFillDemoWalletBtn) {
+    pgFillDemoWalletBtn.addEventListener('click', () => {
+      const meta = PG_METHOD_META[pgState.method] || PG_METHOD_META.bkash;
+      if (pgWalletPhoneInput) pgWalletPhoneInput.value = meta.demoPhone || '01712345678';
+      if (pgWalletPinInput) pgWalletPinInput.value = meta.demoPin || '12345';
+      showPgError('');
+    });
+  }
+
+  const pgPaymentForm = document.getElementById('pgPaymentForm');
+  if (pgPaymentForm) {
+    pgPaymentForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      showPgError('');
+      const meta = PG_METHOD_META[pgState.method] || PG_METHOD_META.visa;
+      const priceText = getActivePriceText();
+
+      if (meta.kind === 'card') {
+        const cardName = (pgCardNameInput?.value || '').trim();
+        const cardDigits = (pgCardNumberInput?.value || '').replace(/\D/g, '');
+        const expiry = (pgCardExpiryInput?.value || '').trim();
+        const cvc = (pgCardCvcInput?.value || '').replace(/\D/g, '');
+        const phone = (pgCardPhoneInput?.value || '').trim();
+        const phoneDigits = phone.replace(/\D/g, '');
+
+        if (cardName.length < 2) {
+          showPgError('Please enter the cardholder name.');
+          return;
+        }
+        const expectedLen = pgState.method === 'amex' ? 15 : 16;
+        if (cardDigits.length !== expectedLen || !isValidLuhn(cardDigits)) {
+          showPgError(`Please enter a valid ${meta.label} card number (${expectedLen} digits).`);
+          return;
+        }
+        if (pgState.method === 'visa' && !cardDigits.startsWith('4')) {
+          showPgError('Visa card numbers must start with 4.');
+          return;
+        }
+        if (pgState.method === 'mastercard' && !/^(5[1-5]|2[2-7])/.test(cardDigits)) {
+          showPgError('Mastercard numbers must start with 51–55 or 22–27.');
+          return;
+        }
+        if (pgState.method === 'amex' && !/^3[47]/.test(cardDigits)) {
+          showPgError('American Express card numbers must start with 34 or 37.');
+          return;
+        }
+        const expMatch = expiry.match(/^(\d{2})\/(\d{2})$/);
+        if (!expMatch) {
+          showPgError('Please enter a valid expiry date in MM/YY format.');
+          return;
+        }
+        const expMonth = parseInt(expMatch[1], 10);
+        const expYear = 2000 + parseInt(expMatch[2], 10);
+        const now = new Date();
+        if (expMonth < 1 || expMonth > 12 || expYear < now.getFullYear() || (expYear === now.getFullYear() && expMonth < now.getMonth() + 1)) {
+          showPgError('Card expiry date is invalid or has already expired.');
+          return;
+        }
+        if (cvc.length !== meta.cvcLen) {
+          showPgError(`Please enter a valid ${meta.cvcLen}-digit CVC.`);
+          return;
+        }
+        if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+          showPgError('Please enter a valid phone number (7–15 digits).');
+          return;
+        }
+
+        pgState.pendingSummary = {
+          planName: pgState.planName,
+          amountText: `${priceText} / month`,
+          methodText: `${meta.label} •••• ${cardDigits.slice(-4)}`,
+          phone,
+        };
+      } else {
+        const rawPhone = (pgWalletPhoneInput?.value || '').trim();
+        let bdDigits = rawPhone.replace(/\D/g, '');
+        if (bdDigits.startsWith('880')) bdDigits = bdDigits.slice(3);
+        if (!/^01[3-9]\d{8}$/.test(bdDigits)) {
+          showPgError(`Please enter a valid 11-digit ${meta.label} number (e.g. 01712345678).`);
+          return;
+        }
+        const pin = (pgWalletPinInput?.value || '').replace(/\D/g, '');
+        if (pin.length < 4 || pin.length > 5) {
+          showPgError(`Please enter your 4 or 5 digit ${meta.label} PIN.`);
+          return;
+        }
+
+        pgState.pendingSummary = {
+          planName: pgState.planName,
+          amountText: `${priceText} / month`,
+          methodText: `${meta.label} •••• ${bdDigits.slice(-4)}`,
+          phone: bdDigits,
+        };
+      }
+
+      if (pgPaySubmitBtn) {
+        pgPaySubmitBtn.disabled = true;
+        pgPaySubmitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Connecting to Gateway...';
+      }
+
+      setTimeout(() => {
+        if (pgPaySubmitBtn) {
+          pgPaySubmitBtn.disabled = false;
+          pgPaySubmitBtn.innerHTML = `<i class="fa-solid fa-lock"></i> Pay ${priceText} Now`;
+        }
+        pgState.generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+        if (pgDemoOtpHint) pgDemoOtpHint.textContent = `Verification Code: ${pgState.generatedOtp}`;
+        if (pgOtpPromptText && pgState.pendingSummary) {
+          pgOtpPromptText.textContent = `Enter the 6-digit verification code sent to ${pgState.pendingSummary.phone}.`;
+        }
+        if (pgOtpInput) pgOtpInput.value = '';
+        if (pgStepForm) pgStepForm.style.display = 'none';
+        if (pgStepOtp) pgStepOtp.style.display = 'block';
+      }, 650);
+    });
+  }
+
+  const pgOtpBackBtn = document.getElementById('pgOtpBackBtn');
+  if (pgOtpBackBtn) {
+    pgOtpBackBtn.addEventListener('click', () => {
+      showPgError('');
+      if (pgStepOtp) pgStepOtp.style.display = 'none';
+      if (pgStepForm) pgStepForm.style.display = 'block';
+    });
+  }
+
+  const pgOtpVerifyBtn = document.getElementById('pgOtpVerifyBtn');
+  if (pgOtpVerifyBtn) {
+    pgOtpVerifyBtn.addEventListener('click', () => {
+      showPgError('');
+      const entered = (pgOtpInput?.value || '').replace(/\D/g, '');
+      if (entered !== pgState.generatedOtp) {
+        showPgError('Invalid verification code. Please enter the 6-digit OTP shown above.');
+        return;
+      }
+
+      pgOtpVerifyBtn.disabled = true;
+      pgOtpVerifyBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Authorizing...';
+
+      setTimeout(() => {
+        pgOtpVerifyBtn.disabled = false;
+        pgOtpVerifyBtn.innerHTML = '<i class="fa-solid fa-check-double"></i> Verify & Pay';
+
+        const txnId = `TXN-PC-${Math.floor(100000 + Math.random() * 900000)}`;
+        const nowStr = new Date().toLocaleString();
+        const summary = pgState.pendingSummary || {
+          planName: pgState.planName,
+          amountText: `${getActivePriceText()} / month`,
+          methodText: 'Card',
+          phone: '-',
+        };
+
+        const txnEl = document.getElementById('pgReceiptTxnId');
+        const planEl = document.getElementById('pgReceiptPlan');
+        const amtEl = document.getElementById('pgReceiptAmount');
+        const methEl = document.getElementById('pgReceiptMethod');
+        const phoneEl = document.getElementById('pgReceiptPhone');
+        const dateEl = document.getElementById('pgReceiptDate');
+
+        if (txnEl) txnEl.textContent = txnId;
+        if (planEl) planEl.textContent = summary.planName;
+        if (amtEl) amtEl.textContent = summary.amountText;
+        if (methEl) methEl.textContent = summary.methodText;
+        if (phoneEl) phoneEl.textContent = summary.phone;
+        if (dateEl) dateEl.textContent = nowStr;
+
+        try {
+          localStorage.setItem('plantcare_active_subscription', JSON.stringify({
+            txnId,
+            planName: summary.planName,
+            amountText: summary.amountText,
+            methodText: summary.methodText,
+            phone: summary.phone,
+            date: nowStr,
+          }));
+        } catch {
+          // Ignore storage errors
+        }
+
+        applyActiveSubscriptionBadges();
+        if (pgStepOtp) pgStepOtp.style.display = 'none';
+        if (pgStepSuccess) pgStepSuccess.style.display = 'block';
+        showToast(`${summary.planName} activated (${txnId})!`, '🌿');
+      }, 650);
+    });
+  }
+
+  const pgDoneBtn = document.getElementById('pgDoneBtn');
+  if (pgDoneBtn) {
+    pgDoneBtn.addEventListener('click', closePaymentGateway);
+  }
+
+  document.querySelectorAll('.pricing-select-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const plan = btn.getAttribute('data-plan-name') || 'Plan';
+      const usd = btn.getAttribute('data-usd') || '$2';
+      const bdt = btn.getAttribute('data-bdt') || '৳240';
+      openPaymentGateway(plan, usd, bdt);
+    });
+  });
+
+  applyActiveSubscriptionBadges();
+
   document.querySelectorAll('[data-guide-filter]').forEach((link) => {
     link.addEventListener('click', (e) => {
       e.preventDefault();
@@ -2365,8 +2944,13 @@ document.addEventListener('DOMContentLoaded', () => {
       state.backendPlants = [];
       state.backendReminders = [];
       state.backendCareLogs = [];
+      if (window.PlantCarePlants) {
+        await window.PlantCarePlants.fetchPlants();
+      }
+      state.savedBookmarks = new Set(loadJsonStorage(STORAGE_KEYS.bookmarks, []));
       state.chatMessages = loadJsonStorage(STORAGE_KEYS.chat, []);
       populateReminderPlantSelects();
+      renderPlantGallery();
       renderMyGarden();
       renderCareCalendar();
       renderChatHistory();
@@ -2380,28 +2964,33 @@ document.addEventListener('DOMContentLoaded', () => {
         state.backendPlants = await window.PlantCarePlants.fetchPlants();
       }
       if (window.PlantCareAPI) {
-        const [reminders, careLogs, chatRows] = await Promise.all([
+        const [profile, reminders, careLogs, chatRows] = await Promise.all([
+          window.PlantCareAPI.apiRequest('/api/accounts/profile/', { method: 'GET' }),
           window.PlantCareAPI.apiRequest('/api/reminders/', { method: 'GET' }),
           window.PlantCareAPI.apiRequest('/api/plants/care-logs/', { method: 'GET' }),
           window.PlantCareAPI.apiRequest('/api/chatbot/', { method: 'GET' }),
         ]);
+        state.savedBookmarks = new Set(
+          Array.isArray(profile?.favorite_plant_ids) ? profile.favorite_plant_ids : []
+        );
         state.backendReminders = Array.isArray(reminders) ? reminders : [];
         state.backendCareLogs = Array.isArray(careLogs) ? careLogs : [];
-        if (Array.isArray(chatRows) && chatRows.length) {
-          state.chatMessages = chatRows.map((r) => ({
-            role: r.message_type === 'bot' ? 'assistant' : 'user',
-            content: r.message,
-          }));
-          renderChatHistory();
-        }
+        state.chatMessages = Array.isArray(chatRows)
+          ? chatRows.map((r) => ({
+              role: r.message_type === 'bot' ? 'assistant' : 'user',
+              content: r.message,
+            }))
+          : [];
       }
     } catch (err) {
       console.warn('Backend sync warning:', err.message);
     }
 
     populateReminderPlantSelects();
+    renderPlantGallery();
     renderMyGarden();
     renderCareCalendar();
+    renderChatHistory();
     renderHomeDashboard();
     updateSettingsSummary();
   }
@@ -2431,7 +3020,9 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(checkDueReminderNotifications, 60000);
 
   const initialHash = window.location.hash.replace('#', '').trim();
-  if (VALID_VIEWS.has(initialHash)) {
+  if (initialHash === 'login' || initialHash === 'register') {
+    window.PlantCareAuth?.openAuthModal(initialHash);
+  } else if (VALID_VIEWS.has(initialHash)) {
     navigateTo(initialHash, { updateHash: false });
   }
 

@@ -21,7 +21,7 @@ window.PlantCareAuth = (() => {
     setAuthTokens({
       access: tokens.access,
       refresh: tokens.refresh,
-      username,
+      username: tokens.username || username,
     });
     return tokens;
   }
@@ -97,6 +97,11 @@ window.PlantCareAuth = (() => {
         if (e.target === modal) closeAuthModal();
       });
     }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal && modal.classList.contains('active')) {
+        closeAuthModal();
+      }
+    });
     if (loginTabBtn) loginTabBtn.addEventListener('click', () => switchAuthTab('login'));
     if (regTabBtn) regTabBtn.addEventListener('click', () => switchAuthTab('register'));
 
@@ -117,12 +122,13 @@ window.PlantCareAuth = (() => {
 
         submitBtn.disabled = true;
         try {
-          await login(username, password);
+          const tokens = await login(username, password);
           closeAuthModal();
           loginForm.reset();
           updateNavbarAuthUI();
           window.dispatchEvent(new CustomEvent('plantcare:auth-changed', { detail: { authenticated: true } }));
-          if (onToast) onToast(`Welcome back, ${username}!`, '🌿');
+          window.PlantCareRouter?.navigateTo('garden');
+          if (onToast) onToast(`Welcome back, ${tokens.username || username}!`, '🌿');
         } catch (err) {
           if (errorBox) errorBox.textContent = err.message;
         } finally {
@@ -142,6 +148,11 @@ window.PlantCareAuth = (() => {
         const email = document.getElementById('regEmail').value.trim();
         const password = document.getElementById('regPassword').value;
 
+        if (!username || !password) {
+          if (errorBox) errorBox.textContent = 'Username and password are required.';
+          return;
+        }
+
         submitBtn.disabled = true;
         try {
           await register(username, email, password);
@@ -150,7 +161,7 @@ window.PlantCareAuth = (() => {
           const loginUsernameInput = document.getElementById('loginUsername');
           if (loginUsernameInput) loginUsernameInput.value = username;
           if (successBox) {
-            successBox.textContent = 'Registration successful! Please log in with your credentials.';
+            successBox.textContent = 'Registration successful! Sign in with your username and password below.';
           }
           if (onToast) onToast('Account created! You can now log in.', '🎉');
         } catch (err) {
@@ -165,6 +176,7 @@ window.PlantCareAuth = (() => {
       logoutBtn.addEventListener('click', () => {
         logout();
         updateNavbarAuthUI();
+        window.PlantCareRouter?.navigateTo('home');
         if (onToast) onToast('Logged out successfully.', '👋');
       });
     }

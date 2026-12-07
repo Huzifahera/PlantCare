@@ -10,6 +10,15 @@ User = get_user_model()
 class AccountsSerializerTests(APITestCase):
     """Tests for RegisterSerializer and UserProfileSerializer."""
 
+    def setUp(self):
+        self._tmp_dir = tempfile.TemporaryDirectory()
+        self._override = override_settings(USERS_JSON_PATH=str(Path(self._tmp_dir.name) / 'users.json'))
+        self._override.enable()
+
+    def tearDown(self):
+        self._override.disable()
+        self._tmp_dir.cleanup()
+
     def test_user_registration_with_valid_data(self):
         """Valid registration creates a User and an associated UserProfile."""
         data = {
@@ -118,10 +127,17 @@ class AccountsAPITests(APITestCase):
     """End-to-end API tests for registration, JWT auth, and user profile."""
 
     def setUp(self):
+        self._tmp_dir = tempfile.TemporaryDirectory()
+        self._override = override_settings(USERS_JSON_PATH=str(Path(self._tmp_dir.name) / 'users.json'))
+        self._override.enable()
         self.register_url = reverse('accounts:register')
         self.login_url = reverse('accounts:token_obtain_pair')
         self.refresh_url = reverse('accounts:token_refresh')
         self.profile_url = reverse('accounts:profile')
+
+    def tearDown(self):
+        self._override.disable()
+        self._tmp_dir.cleanup()
 
     def test_register_login_and_refresh_flow(self):
         """Public register, JWT login, and token refresh work end-to-end."""
@@ -196,3 +212,119 @@ class AccountsAPITests(APITestCase):
         self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(patch_resp.data['full_name'], 'Api User')
         self.assertTrue(patch_resp.data['profile_image'])
+
+
+import json
+from pathlib import Path
+
+
+class JsonUserStoreAuthTests(APITestCase):
+    """Comprehensive tests for local JSON-file registration and login flows."""
+
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.users_json = Path(self.tmp_dir.name) / 'users.json'
+        self.register_url = reverse('accounts:register')
+        self.login_url = reverse('accounts:token_obtain_pair')
+        self.profile_url = reverse('accounts:profile')
+
+    def tearDown(self):
+        self.tmp_dir.cleanup()
+
+    def test_register_two_users_hash_passwords_and_reject_duplicates(self):
+        with override_settings(USERS_JSON_PATH=str(self.users_json)):
+            r1 = self.client.post(
+                self.register_url,
+                {'username': 'garden_one', 'password': 'StrongPassword!2026'},
+                format='json',
+            )
+            self.assertEqual(r1.status_code, status.HTTP_201_CREATED)
+
+            r2 = self.client.post(
+                self.register_url,
+                {'username': 'garden_two', 'email': 'two@example.com', 'password': 'StrongPassword!2026'},
+                format='json',
+            )
+            self.assertEqual(r2.status_code, status.HTTP_201_CREATED)
+
+            dup = self.client.post(
+                self.register_url,
+                {'username': 'Garden_One', 'password': 'StrongPassword!2026'},
+                format='json',
+            )
+            self.assertEqual(dup.status_code, status.HTTP_400_BAD_REQUEST)
+
+            empty = self.client.post(
+                self.register_url,
+                {'username': '   ', 'password': ''},
+                format='json',
+            )
+            self.assertEqual(empty.status_code, status.HTTP_400_BAD_REQUEST)
+
+            stored = json.loads(self.users_json.read_text(encoding='utf-8'))
+            self.assertEqual(len(stored), 2)
+            self.assertEqual(stored[0]['username'], 'garden_one')
+            self.assertNotEqual(stored[0]['password_hash'], 'StrongPassword!2026')
+            self.assertTrue(stored[0]['password_hash'].startswith('pbkdf2_'))
+
+    def test_login_valid_wrong_password_unregistered_and_empty(self):
+        with override_settings(USERS_JSON_PATH=str(self.users_json)):
+            self.client.post(
+                self.register_url,
+                {'username': 'hera_user', 'password': 'StrongPassword!2026'},
+                format='json',
+            )
+
+            ok_login = self.client.post(
+                self.login_url,
+                {'username': 'hera_user', 'password': 'StrongPassword!2026'},
+                format='json',
+            )
+            self.assertEqual(ok_login.status_code, status.HTTP_200_OK)
+            self.assertIn('access', ok_login.data)
+            self.assertIn('refresh', ok_login.data)
+
+            # Verify access token works for authenticated profile endpoint
+            self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {ok_login.data['access']}")
+            prof = self.client.get(self.profile_url)
+            self.assertEqual(prof.status_code, status.HTTP_200_OK)
+
+            bad_pw = self.client.post(
+                self.login_url,
+                {'username': 'hera_user', 'password': 'WrongPassword!123'},
+                format='json',
+            )
+            self.assertEqual(bad_pw.status_code, status.HTTP_401_UNAUTHORIZED)
+
+            unknown = self.client.post(
+                self.login_url,
+                {'username': 'nobody_here', 'password': 'StrongPassword!2026'},
+                format='json',
+            )
+            self.assertEqual(unknown.status_code, status.HTTP_401_UNAUTHORIZED)
+
+            empty = self.client.post(
+                self.login_url,
+                {'username': '', 'password': ''},
+                format='json',
+            )
+            self.assertEqual(empty.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_login_rehydrates_from_json_after_db_reset(self):
+        with override_settings(USERS_JSON_PATH=str(self.users_json)):
+            self.client.post(
+                self.register_url,
+                {'username': 'persist_user', 'password': 'StrongPassword!2026'},
+                format='json',
+            )
+            # Simulate DB reset while users.json remains intact
+            User.objects.filter(username='persist_user').delete()
+            self.assertFalse(User.objects.filter(username='persist_user').exists())
+
+            resp = self.client.post(
+                self.login_url,
+                {'username': 'persist_user', 'password': 'StrongPassword!2026'},
+                format='json',
+            )
+            self.assertEqual(resp.status_code, status.HTTP_200_OK)
+            self.assertTrue(User.objects.filter(username='persist_user').exists())
