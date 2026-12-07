@@ -151,9 +151,9 @@ a {
 
 .container {
   width: 100%;
-  max-width: 1240px;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 28px;
 }
 
 .section-tag {
@@ -817,25 +817,25 @@ a {
    Photo Snap & AI Identifier Section (Laser Scan Interactive Demo)
    ========================================================================== */
 .scanner-section {
-  padding: 70px 0;
+  padding: 28px 0 60px;
   position: relative;
 }
 
 .scanner-glass-box {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.72);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
-  border-radius: 36px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  border-radius: 28px;
   box-shadow: var(--glass-shadow-lg);
-  padding: 40px;
+  padding: 26px 28px;
 }
 
 .scanner-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 40px;
-  align-items: center;
+  gap: 28px;
+  align-items: start;
 }
 
 .scanner-viewport-wrapper {
@@ -850,7 +850,7 @@ a {
 .scanner-viewport {
   position: relative;
   width: 100%;
-  height: 380px;
+  height: clamp(230px, 32vh, 300px);
   border-radius: 18px;
   overflow: hidden;
 }
@@ -961,10 +961,10 @@ a {
 
 /* Scanner Results Box */
 .scan-result-card {
-  background: rgba(255, 255, 255, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 24px;
-  padding: 26px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(27, 67, 50, 0.12);
+  border-radius: 22px;
+  padding: 22px 24px;
   box-shadow: 0 10px 25px rgba(19, 78, 56, 0.06);
 }
 
@@ -1150,14 +1150,15 @@ a {
 /* Plant Card Grid */
 .plant-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 22px;
 }
 
 .plant-card {
-  padding: 16px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
 
@@ -1279,22 +1280,45 @@ a {
   align-items: center;
   gap: 6px;
   color: var(--text-secondary);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spec-item strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .spec-item i {
   color: var(--leaf-green-500);
+  flex-shrink: 0;
 }
 
 .plant-card-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
   margin-top: auto;
+  width: 100%;
 }
 
 .plant-card-actions .btn-leaf-sm {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+  white-space: nowrap;
+  padding: 8px 12px;
+}
+
+.plant-card-actions .btn-glass {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  justify-content: center;
 }
 
 /* ==========================================================================
@@ -1468,18 +1492,18 @@ a {
    Ask Qwen AI Botanist Interactive Assistant
    ========================================================================== */
 .ai-assistant-section {
-  padding: 80px 0;
+  padding: 28px 0 60px;
 }
 
 .ai-card-shell {
-  background: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.72);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  border: 1.5px solid rgba(255, 255, 255, 0.7);
-  border-radius: 36px;
-  padding: 36px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  border-radius: 28px;
+  padding: 24px 28px;
   box-shadow: var(--glass-shadow-lg);
-  max-width: 940px;
+  max-width: 1020px;
   margin: 0 auto;
 }
 
@@ -1487,9 +1511,11 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   border-bottom: 1px solid rgba(19, 78, 56, 0.1);
-  padding-bottom: 20px;
-  margin-bottom: 24px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .ai-badge-group {
@@ -1522,13 +1548,13 @@ a {
 }
 
 .chat-history {
-  height: 340px;
+  height: clamp(220px, 34vh, 320px);
   overflow-y: auto;
   padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin-bottom: 20px;
+  gap: 14px;
+  margin-bottom: 14px;
   scroll-behavior: smooth;
 }
 
@@ -1596,8 +1622,8 @@ a {
 
 .chat-input-bar input {
   flex: 1;
-  background: rgba(255, 255, 255, 0.6);
-  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(27, 67, 50, 0.16);
   border-radius: var(--radius-full);
   padding: 12px 22px;
   font-size: 0.98rem;
@@ -2199,6 +2225,28 @@ a {
    ========================================================================== */
 .pc-modal-sm {
   max-width: 480px;
+}
+
+.pc-modal-md {
+  max-width: 680px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid rgba(27, 67, 50, 0.16);
+  box-shadow: 0 24px 56px rgba(15, 45, 32, 0.24);
+  padding: 28px 30px;
+}
+
+.pc-form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+@media (max-width: 600px) {
+  .pc-form-grid-2 {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
 
 .pc-auth-tabs {
@@ -3458,4 +3506,93 @@ body.pc-guest #siteFooter {
   color: var(--leaf-green-600);
   width: 16px;
   text-align: center;
+}
+
+/* ===== User-Friendly Settings & Data Management Cards ===== */
+.settings-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  align-items: stretch;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  padding: 26px 24px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid rgba(27, 67, 50, 0.12);
+  box-shadow: 0 14px 36px rgba(15, 45, 32, 0.08);
+}
+
+.settings-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.settings-card-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.settings-card-header h3 {
+  margin: 0;
+  font-size: 1.12rem;
+  color: var(--emerald-deep);
+}
+
+.settings-card-desc {
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  margin: 0 0 16px;
+}
+
+.settings-status-box {
+  background: rgba(244, 249, 245, 0.9);
+  border: 1px solid rgba(27, 67, 50, 0.1);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  font-size: 0.84rem;
+  color: var(--emerald-deep);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.settings-status-box .pc-type-pill {
+  display: inline-block;
+  margin-top: 6px;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.settings-card-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-card-actions .btn-leaf,
+.settings-card-actions .btn-glass {
+  width: 100%;
+  justify-content: center;
+  padding: 10px 14px;
+  font-size: 0.88rem;
+}
+
+@media (max-width: 960px) {
+  .settings-cards-grid {
+    grid-template-columns: 1fr;
+  }
 }

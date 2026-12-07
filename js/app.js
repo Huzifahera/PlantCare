@@ -22,6 +22,8 @@ document.addEventListener('DOMContentLoaded', () => {
     selectedSunlight: 'All',
     selectedWatering: 'All',
     selectedSort: 'featured',
+    galleryVisibleCount: 24,
+    lastGalleryFilterKey: '',
     gardenSearch: '',
     gardenHealthFilter: 'All',
     myGarden: loadJsonStorage(STORAGE_KEYS.garden, []),
@@ -688,8 +690,19 @@ document.addEventListener('DOMContentLoaded', () => {
       filtered.sort((a, b) => (difficultyRank[a.difficulty] || 99) - (difficultyRank[b.difficulty] || 99));
     }
 
+    const filterKey = `${query}|${state.selectedCategory}|${state.selectedDifficulty}|${state.selectedSunlight}|${state.selectedWatering}|${state.selectedSort}`;
+    if (filterKey !== state.lastGalleryFilterKey) {
+      state.galleryVisibleCount = 24;
+      state.lastGalleryFilterKey = filterKey;
+    }
+
+    const visiblePlants = filtered.slice(0, state.galleryVisibleCount);
+
     if (encyclopediaResultsCountEl) {
-      encyclopediaResultsCountEl.textContent = `Showing ${filtered.length} of ${PLANT_DATABASE.length} species`;
+      encyclopediaResultsCountEl.textContent =
+        filtered.length > visiblePlants.length
+          ? `Showing ${visiblePlants.length} of ${filtered.length} species (${PLANT_DATABASE.length} total)`
+          : `Showing ${filtered.length} of ${PLANT_DATABASE.length} species`;
     }
 
     if (filtered.length === 0) {
@@ -713,7 +726,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const activePlants = getActiveGardenPlants();
 
-    plantGridEl.innerHTML = filtered
+    const cardsHtml = visiblePlants
       .map((plant) => {
         const isSaved = state.savedBookmarks.has(plant.id);
         const isInGarden = isPlantInGarden(plant, activePlants);
@@ -757,6 +770,18 @@ document.addEventListener('DOMContentLoaded', () => {
         </article>`;
       })
       .join('');
+
+    const remainingCount = filtered.length - visiblePlants.length;
+    const loadMoreHtml =
+      remainingCount > 0
+        ? `<div style="grid-column: 1 / -1; display:flex; justify-content:center; padding: 18px 0 6px;">
+             <button type="button" class="btn-leaf" data-action="loadMorePlants">
+               <i class="fa-solid fa-plus"></i> Load More Plants (${remainingCount} remaining)
+             </button>
+           </div>`
+        : '';
+
+    plantGridEl.innerHTML = cardsHtml + loadMoreHtml;
   }
 
   function syncCategoryTabUI() {
@@ -913,7 +938,14 @@ document.addEventListener('DOMContentLoaded', () => {
       const addGardenBtn = e.target.closest('[data-action="addToGarden"]');
       const askAiBtn = e.target.closest('[data-action="askAiAbout"]');
       const resetEmptyBtn = e.target.closest('[data-action="resetFilters"]');
+      const loadMoreBtn = e.target.closest('[data-action="loadMorePlants"]');
       const askQueryBtn = e.target.closest('[data-action="askBotanistQuery"]');
+
+      if (loadMoreBtn) {
+        state.galleryVisibleCount += 24;
+        renderPlantGallery();
+        return;
+      }
 
       if (resetEmptyBtn) {
         resetEncyclopediaFilters();
@@ -1537,6 +1569,18 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>`;
       })
       .join('');
+
+    const remainingCount = filtered.length - visiblePlants.length;
+    const loadMoreHtml =
+      remainingCount > 0
+        ? `<div style="grid-column: 1 / -1; display:flex; justify-content:center; padding: 18px 0 6px;">
+             <button type="button" class="btn-leaf" data-action="loadMorePlants">
+               <i class="fa-solid fa-plus"></i> Load More Plants (${remainingCount} remaining)
+             </button>
+           </div>`
+        : '';
+
+    plantGridEl.innerHTML = cardsHtml + loadMoreHtml;
   }
 
   gardenSearchInput?.addEventListener('input', (e) => {
@@ -1717,7 +1761,18 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('plantFormModalTitle').textContent = 'Edit Plant';
       document.getElementById('plantNameInput').value = plant.plantName || '';
       document.getElementById('plantScientificInput').value = plant.scientificName || '';
-      document.getElementById('plantTypeInput').value = plant.plantType || '';
+      const typeSelect = document.getElementById('plantTypeInput');
+      const plantTypeVal = plant.plantType || 'Indoor';
+      if (typeSelect) {
+        const hasOption = Array.from(typeSelect.options).some((opt) => opt.value === plantTypeVal);
+        if (!hasOption && plantTypeVal) {
+          const opt = document.createElement('option');
+          opt.value = plantTypeVal;
+          opt.textContent = plantTypeVal;
+          typeSelect.appendChild(opt);
+        }
+        typeSelect.value = plantTypeVal;
+      }
       document.getElementById('plantLocationInput').value = plant.location || '';
       document.getElementById('plantHealthStatusInput').value = plant.healthStatus || 'healthy';
       document.getElementById('plantWaterFreqInput').value = plant.waterFrequencyDays || 7;
