@@ -15,9 +15,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=20261205">
+  <link rel="stylesheet" href="css/styles.css?v=20261208i">
 </head>
-<body>
+<body class="pc-guest">
 
   <!-- Colorful Ambient Animated Background Blobs -->
   <div class="ambient-background">
@@ -27,7 +27,7 @@
   </div>
 
   <!-- Glassmorphic Header Navigation -->
-  <header class="navbar-wrapper">
+  <header class="navbar-wrapper" id="mainNavbarWrapper">
     <nav class="navbar" aria-label="Main Navigation">
       <a href="#home" class="brand-logo" id="navBrandLogo" data-route="home" aria-label="PlantCare Home" title="Go to Home page" onclick="if(window.PlantCareRouter){event.preventDefault();window.PlantCareRouter.navigateTo('home');}">
         <div class="logo-icon">
@@ -56,9 +56,23 @@
           </button>
         </div>
         <div id="navUserActions" style="display:none; gap:8px; align-items:center;">
-          <button type="button" class="btn-glass btn-leaf-sm" id="openProfileModalBtn">
-            <i class="fa-solid fa-user"></i> <span id="navUsernameLabel">Account</span>
-          </button>
+          <div class="nav-profile-menu" id="navProfileMenu">
+            <button type="button" class="btn-glass btn-leaf-sm" id="openProfileModalBtn">
+              <i class="fa-solid fa-user"></i> <span id="navUsernameLabel">Account</span> <i class="fa-solid fa-chevron-down" style="font-size:0.68rem; opacity:0.7;"></i>
+            </button>
+            <div class="nav-profile-dropdown" id="navProfileDropdown">
+              <div class="nav-dropdown-header">
+                <div class="nav-dropdown-name" id="navDropdownDisplayName">Account</div>
+                <div class="nav-dropdown-email" id="navDropdownEmail"></div>
+              </div>
+              <button type="button" class="nav-dropdown-item" id="navEditProfileBtn">
+                <i class="fa-solid fa-user-pen"></i> Edit Profile
+              </button>
+              <button type="button" class="nav-dropdown-item" data-nav-target="garden">
+                <i class="fa-solid fa-seedling"></i> My Garden
+              </button>
+            </div>
+          </div>
           <button type="button" class="btn-glass btn-leaf-sm" id="logoutBtn" title="Log out">
             <i class="fa-solid fa-right-from-bracket"></i> Logout
           </button>
@@ -71,8 +85,63 @@
   </header>
 
   <main>
+    <!-- ===================== VIEW 0: LOGGED-OUT AUTH GATE (LOGIN & REGISTER ONLY) ===================== -->
+    <section class="app-view active auth-gate-section" id="view-auth" data-view="auth">
+      <div class="glass-card auth-gate-card">
+        <div class="auth-gate-brand">
+          <div class="auth-gate-logo">
+            <i class="fa-solid fa-leaf"></i>
+          </div>
+          <h2>PlantCare</h2>
+          <p>Sign in or create an account to access your garden dashboard.</p>
+        </div>
+
+        <div class="pc-auth-tabs">
+          <button type="button" class="tab-btn active" id="gateTabLogin">Login</button>
+          <button type="button" class="tab-btn" id="gateTabRegister">Register</button>
+        </div>
+
+        <div id="gateErrorMsg" class="pc-error-msg"></div>
+        <div id="gateSuccessMsg" class="pc-success-msg"></div>
+
+        <!-- Gate Login Form -->
+        <form id="gateLoginForm">
+          <div class="pc-form-group">
+            <label for="gateLoginUsername">Username</label>
+            <input type="text" id="gateLoginUsername" class="pc-input" placeholder="Enter your username" required autocomplete="username">
+          </div>
+          <div class="pc-form-group">
+            <label for="gateLoginPassword">Password</label>
+            <input type="password" id="gateLoginPassword" class="pc-input" placeholder="Enter your password" required autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn-leaf" style="width:100%; justify-content:center;">
+            <i class="fa-solid fa-right-to-bracket"></i> Login
+          </button>
+        </form>
+
+        <!-- Gate Register Form -->
+        <form id="gateRegisterForm" style="display:none;">
+          <div class="pc-form-group">
+            <label for="gateRegUsername">Username</label>
+            <input type="text" id="gateRegUsername" class="pc-input" placeholder="Choose a username" required autocomplete="username">
+          </div>
+          <div class="pc-form-group">
+            <label for="gateRegEmail">Email (optional)</label>
+            <input type="email" id="gateRegEmail" class="pc-input" placeholder="you@example.com" autocomplete="email">
+          </div>
+          <div class="pc-form-group">
+            <label for="gateRegPassword">Password</label>
+            <input type="password" id="gateRegPassword" class="pc-input" placeholder="Min. 6 characters" required autocomplete="new-password">
+          </div>
+          <button type="submit" class="btn-leaf" style="width:100%; justify-content:center;">
+            <i class="fa-solid fa-user-plus"></i> Create Account
+          </button>
+        </form>
+      </div>
+    </section>
+
     <!-- ===================== VIEW 1: HOME DASHBOARD ===================== -->
-    <section class="app-view active hero-section" id="view-home" data-view="home">
+    <section class="app-view hero-section" id="view-home" data-view="home">
       <div class="container">
         <div class="hero-grid">
           <div class="hero-content">
@@ -567,7 +636,7 @@
               </div>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <select id="botanistPlantSelect" class="pc-input pc-input-sm" aria-label="Select garden plant for context" style="max-width:210px;">
+              <select id="botanistPlantSelect" class="pc-input pc-input-sm" aria-label="Select garden plant for context" style="min-width:225px; width:auto;">
                 <option value="">General Gardening Advice</option>
               </select>
               <button type="button" class="btn-glass btn-leaf-sm" id="clearChatBtn" title="Clear chat history">
@@ -612,14 +681,22 @@
           <p>Export your garden data, configure reminder notifications, and review how PlantCare handles photos and privacy.</p>
         </div>
 
-        <div class="home-panels-grid">
-          <div class="glass-card home-panel-card">
-            <h3><i class="fa-solid fa-download" style="color:var(--leaf-green-500);"></i> Data Export & Backup</h3>
-            <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:10px;">
+        <div class="settings-cards-grid">
+          <div class="glass-card settings-card">
+            <div class="settings-card-header">
+              <div class="settings-card-icon" style="background:rgba(82,183,136,0.18); color:var(--leaf-green-600);">
+                <i class="fa-solid fa-download"></i>
+              </div>
+              <h3>Data Export &amp; Backup</h3>
+            </div>
+            <p class="settings-card-desc">
               Download a JSON backup of your garden plants, favorites, care schedules, and chat history, or restore from a previous backup.
             </p>
-            <p id="settingsBackupSummary" style="font-size:0.82rem; color:var(--text-muted); margin-bottom:14px; font-weight:600;"></p>
-            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <div class="settings-status-box">
+              <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Current Sync Summary</div>
+              <span id="settingsBackupSummary">Loading summary...</span>
+            </div>
+            <div class="settings-card-actions">
               <button type="button" class="btn-leaf btn-leaf-sm" id="exportDataBtn">
                 <i class="fa-solid fa-file-export"></i> Export JSON Backup
               </button>
@@ -633,27 +710,46 @@
             </div>
           </div>
 
-          <div class="glass-card home-panel-card">
-            <h3><i class="fa-solid fa-bell" style="color:#0984e3;"></i> Notification Preferences</h3>
-            <p style="font-size:0.9rem; color:var(--text-secondary); margin-bottom:10px;" id="settingsNotifDescription">
+          <div class="glass-card settings-card">
+            <div class="settings-card-header">
+              <div class="settings-card-icon" style="background:rgba(9,132,227,0.14); color:#0984e3;">
+                <i class="fa-solid fa-bell"></i>
+              </div>
+              <h3>Notification Preferences</h3>
+            </div>
+            <p class="settings-card-desc" id="settingsNotifDescription">
               Browser notifications alert you about overdue or upcoming plant care tasks while PlantCare is open. Background delivery is not guaranteed when the tab is closed.
             </p>
-            <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:14px;">
-              Permission status: <span class="pc-type-pill" id="settingsNotifStatus">Checking...</span>
-            </p>
-            <button type="button" class="btn-leaf btn-leaf-sm" id="settingsNotifBtn">
-              <i class="fa-regular fa-bell"></i> Check / Enable Notifications
-            </button>
+            <div class="settings-status-box">
+              <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Permission Status</div>
+              <span class="pc-type-pill" id="settingsNotifStatus">Checking...</span>
+            </div>
+            <div class="settings-card-actions">
+              <button type="button" class="btn-leaf btn-leaf-sm" id="settingsNotifBtn">
+                <i class="fa-regular fa-bell"></i> Check / Enable Notifications
+              </button>
+            </div>
           </div>
 
-          <div class="glass-card home-panel-card">
-            <h3><i class="fa-solid fa-shield-halved" style="color:#6c5ce7;"></i> Privacy & AI Processing</h3>
-            <p style="font-size:0.88rem; color:var(--text-secondary); margin-bottom:12px;">
-              Uploaded plant photos are transmitted to our Django backend and forwarded to the configured hosted Vision AI service solely for visual analysis. Anonymous scans are not stored on disk; authenticated users' saved diagnoses remain scoped to their account.
+          <div class="glass-card settings-card">
+            <div class="settings-card-header">
+              <div class="settings-card-icon" style="background:rgba(108,92,231,0.14); color:#6c5ce7;">
+                <i class="fa-solid fa-shield-halved"></i>
+              </div>
+              <h3>Privacy &amp; AI Processing</h3>
+            </div>
+            <p class="settings-card-desc">
+              Uploaded plant photos are transmitted to our Django backend and forwarded to the configured hosted Vision AI service solely for visual analysis. Saved diagnoses remain scoped to your account.
             </p>
-            <p style="font-size:0.82rem; color:var(--text-muted); font-weight:600;">
-              System status: <span id="settingsSystemStatus">Checking...</span>
-            </p>
+            <div class="settings-status-box">
+              <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">System Status</div>
+              <span id="settingsSystemStatus">Checking...</span>
+            </div>
+            <div class="settings-card-actions">
+              <button type="button" class="btn-glass btn-leaf-sm" data-nav-target="pricing">
+                <i class="fa-solid fa-crown"></i> View Subscription Plans
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1103,48 +1199,70 @@
 
   <!-- Add / Edit Plant Modal -->
   <div class="modal-overlay" id="plantFormModal">
-    <div class="modal-content-glass pc-modal-sm">
+    <div class="modal-content-glass pc-modal-md">
       <button class="modal-close-btn" id="plantFormCloseBtn" aria-label="Close plant modal">
         <i class="fa-solid fa-xmark"></i>
       </button>
-      <h3 id="plantFormModalTitle" style="margin-bottom:14px;">Add New Plant</h3>
+      <h3 id="plantFormModalTitle" style="margin-bottom:16px; font-size:1.35rem; color:var(--emerald-deep);">Add New Plant</h3>
       <div id="plantFormErrorMsg" class="pc-error-msg"></div>
       <form id="plantForm">
-        <div class="pc-form-group">
-          <label for="plantNameInput">Plant Name *</label>
-          <input type="text" id="plantNameInput" class="pc-input" required>
+        <div class="pc-form-grid-2">
+          <div class="pc-form-group">
+            <label for="plantNameInput">Plant Name *</label>
+            <input type="text" id="plantNameInput" class="pc-input" placeholder="e.g. Monstera, Rose" required>
+          </div>
+          <div class="pc-form-group">
+            <label for="plantScientificInput">Scientific Name</label>
+            <input type="text" id="plantScientificInput" class="pc-input" placeholder="e.g. Rosa, Monstera deliciosa">
+          </div>
         </div>
-        <div class="pc-form-group">
-          <label for="plantScientificInput">Scientific Name</label>
-          <input type="text" id="plantScientificInput" class="pc-input">
+        <div class="pc-form-grid-2">
+          <div class="pc-form-group">
+            <label for="plantTypeInput">Plant Type</label>
+            <select id="plantTypeInput" class="pc-input">
+              <option value="Indoor">Indoor</option>
+              <option value="Outdoor">Outdoor</option>
+              <option value="Succulent">Succulent</option>
+              <option value="Herb">Herb</option>
+              <option value="Flowering">Flowering</option>
+              <option value="Foliage">Foliage</option>
+              <option value="Tropical">Tropical</option>
+              <option value="Fern">Fern</option>
+              <option value="Vine / Climber">Vine / Climber</option>
+              <option value="Tree / Shrub">Tree / Shrub</option>
+              <option value="Vegetable">Vegetable</option>
+              <option value="Fruit">Fruit</option>
+              <option value="Cactus">Cactus</option>
+              <option value="Orchid">Orchid</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="pc-form-group">
+            <label for="plantLocationInput">Location</label>
+            <input type="text" id="plantLocationInput" class="pc-input" placeholder="e.g. Balcony, Living Room">
+          </div>
         </div>
-        <div class="pc-form-group">
-          <label for="plantTypeInput">Plant Type</label>
-          <input type="text" id="plantTypeInput" class="pc-input" placeholder="e.g. Indoor, Succulent, Herb">
-        </div>
-        <div class="pc-form-group">
-          <label for="plantLocationInput">Location</label>
-          <input type="text" id="plantLocationInput" class="pc-input" placeholder="e.g. Balcony, Living Room">
-        </div>
-        <div class="pc-form-group">
-          <label for="plantHealthStatusInput">Health Status</label>
-          <select id="plantHealthStatusInput" class="pc-input">
-            <option value="healthy">Healthy</option>
-            <option value="moderate">Moderate</option>
-            <option value="unhealthy">Unhealthy</option>
-            <option value="critical">Critical</option>
-            <option value="unknown">Unknown</option>
-          </select>
-        </div>
-        <div class="pc-form-group">
-          <label for="plantWaterFreqInput">Watering Interval (days)</label>
-          <input type="number" id="plantWaterFreqInput" class="pc-input" min="1" max="60" value="7">
+        <div class="pc-form-grid-2">
+          <div class="pc-form-group">
+            <label for="plantHealthStatusInput">Health Status</label>
+            <select id="plantHealthStatusInput" class="pc-input">
+              <option value="healthy">Healthy</option>
+              <option value="moderate">Moderate</option>
+              <option value="unhealthy">Unhealthy</option>
+              <option value="critical">Critical</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </div>
+          <div class="pc-form-group">
+            <label for="plantWaterFreqInput">Watering Interval (days)</label>
+            <input type="number" id="plantWaterFreqInput" class="pc-input" min="1" max="60" value="7">
+          </div>
         </div>
         <div class="pc-form-group">
           <label for="plantImageInput">Plant Image</label>
           <input type="file" id="plantImageInput" accept="image/*" class="pc-input">
         </div>
-        <button type="submit" class="btn-leaf" style="width:100%; justify-content:center;">
+        <button type="submit" class="btn-leaf" style="width:100%; justify-content:center; padding:12px 18px; font-size:0.95rem;">
           <i class="fa-solid fa-seedling"></i> Save Plant
         </button>
       </form>
@@ -1331,12 +1449,12 @@
   </div>
 
   <!-- Scripts -->
-  <script src="js/plantData.js?v=20261203b"></script>
+  <script src="js/plantData.js?v=20261208b"></script>
   <script src="js/api.js"></script>
-  <script src="js/auth.js?v=20261205"></script>
-  <script src="js/profile.js"></script>
-  <script src="js/plants.js?v=20261203b"></script>
+  <script src="js/auth.js?v=20261208b"></script>
+  <script src="js/profile.js?v=20261208"></script>
+  <script src="js/plants.js?v=20261208c"></script>
   <script src="js/reminders.js?v=20261203b"></script>
-  <script src="js/app.js?v=20261205e"></script>
+  <script src="js/app.js?v=20261208h"></script>
 </body>
 </html>

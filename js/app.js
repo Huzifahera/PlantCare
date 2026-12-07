@@ -22,6 +22,8 @@ document.addEventListener('DOMContentLoaded', () => {
     selectedSunlight: 'All',
     selectedWatering: 'All',
     selectedSort: 'featured',
+    galleryVisibleCount: 24,
+    lastGalleryFilterKey: '',
     gardenSearch: '',
     gardenHealthFilter: 'All',
     myGarden: loadJsonStorage(STORAGE_KEYS.garden, []),
@@ -38,6 +40,8 @@ document.addEventListener('DOMContentLoaded', () => {
     cameraStream: null,
     activeDetailPlantId: null,
     editingLocalPlantId: null,
+    userProfile: null,
+    pendingProtectedView: null,
   };
 
   // ----------------------------------------------------
@@ -147,6 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // View Router (Dedicated Pages)
   // ----------------------------------------------------
   const VALID_VIEWS = new Set([
+    'auth',
     'home',
     'encyclopedia',
     'scanner',
@@ -157,8 +162,29 @@ document.addEventListener('DOMContentLoaded', () => {
     'pricing',
   ]);
 
+  const PROTECTED_VIEWS = new Set(['garden', 'calendar', 'settings']);
+  const PROTECTED_VIEW_LABELS = {
+    garden: 'My Garden',
+    calendar: 'Care Calendar',
+    settings: 'Settings',
+  };
+
   function navigateTo(viewName, { updateHash = true } = {}) {
-    const target = VALID_VIEWS.has(viewName) ? viewName : 'home';
+    let target = VALID_VIEWS.has(viewName) ? viewName : (isUserLoggedIn() ? 'home' : 'auth');
+
+    if (!isUserLoggedIn()) {
+      if (target !== 'auth') {
+        if (PROTECTED_VIEWS.has(target)) {
+          state.pendingProtectedView = target;
+          const label = PROTECTED_VIEW_LABELS[target] || 'this page';
+          showToast(`Please log in to access ${label}.`, '🔒');
+        }
+        target = 'auth';
+      }
+    } else if (target === 'auth') {
+      target = 'home';
+    }
+
     state.currentView = target;
 
     document.querySelectorAll('.app-view').forEach((sec) => {
@@ -187,6 +213,11 @@ document.addEventListener('DOMContentLoaded', () => {
   window.PlantCareRouter = {
     navigateTo,
     getCurrentView: () => state.currentView,
+    consumePendingRoute: () => {
+      const next = state.pendingProtectedView;
+      state.pendingProtectedView = null;
+      return next;
+    },
   };
 
   // Dedicated handler for the navbar and footer brand logos
@@ -212,7 +243,12 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('hashchange', () => {
     const hash = window.location.hash.replace('#', '').trim();
     if (hash === 'login' || hash === 'register') {
-      window.PlantCareAuth?.openAuthModal(hash);
+      if (!isUserLoggedIn()) {
+        navigateTo('auth', { updateHash: false });
+        window.PlantCareAuth?.switchGateTab?.(hash);
+      } else {
+        navigateTo('home');
+      }
     } else if (VALID_VIEWS.has(hash)) {
       navigateTo(hash, { updateHash: false });
     }
@@ -383,9 +419,27 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ----------------------------------------------------
-  // View 1: Home Dashboard (Real Computed Stats)
+  // View 1: Home Dashboard (Real Computed Stats + Auth UI)
   // ----------------------------------------------------
+  function renderDashboardAuthUI() {
+    if (!isUserLoggedIn()) return;
+
+    const profile = state.userProfile || {};
+    const storedUsername = window.PlantCareAPI?.getStoredUsername?.() || 'Gardener';
+    const username = profile.username || storedUsername;
+    const displayName = (profile.full_name || '').trim() || username;
+    const email = (profile.email || '').trim();
+
+    const dropNameEl = document.getElementById('navDropdownDisplayName');
+    const dropEmailEl = document.getElementById('navDropdownEmail');
+    if (dropNameEl) dropNameEl.textContent = displayName;
+    if (dropEmailEl) {
+      dropEmailEl.textContent = email || `@${username}`;
+    }
+  }
+
   function renderHomeDashboard() {
+    renderDashboardAuthUI();
     const plants = getActiveGardenPlants();
     const reminders = getActiveReminders();
 
@@ -636,8 +690,19 @@ document.addEventListener('DOMContentLoaded', () => {
       filtered.sort((a, b) => (difficultyRank[a.difficulty] || 99) - (difficultyRank[b.difficulty] || 99));
     }
 
+    const filterKey = `${query}|${state.selectedCategory}|${state.selectedDifficulty}|${state.selectedSunlight}|${state.selectedWatering}|${state.selectedSort}`;
+    if (filterKey !== state.lastGalleryFilterKey) {
+      state.galleryVisibleCount = 24;
+      state.lastGalleryFilterKey = filterKey;
+    }
+
+    const visiblePlants = filtered.slice(0, state.galleryVisibleCount);
+
     if (encyclopediaResultsCountEl) {
-      encyclopediaResultsCountEl.textContent = `Showing ${filtered.length} of ${PLANT_DATABASE.length} species`;
+      encyclopediaResultsCountEl.textContent =
+        filtered.length > visiblePlants.length
+          ? `Showing ${visiblePlants.length} of ${filtered.length} species (${PLANT_DATABASE.length} total)`
+          : `Showing ${filtered.length} of ${PLANT_DATABASE.length} species`;
     }
 
     if (filtered.length === 0) {
@@ -661,7 +726,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const activePlants = getActiveGardenPlants();
 
-    plantGridEl.innerHTML = filtered
+    const cardsHtml = visiblePlants
       .map((plant) => {
         const isSaved = state.savedBookmarks.has(plant.id);
         const isInGarden = isPlantInGarden(plant, activePlants);
@@ -705,6 +770,18 @@ document.addEventListener('DOMContentLoaded', () => {
         </article>`;
       })
       .join('');
+
+    const remainingCount = filtered.length - visiblePlants.length;
+    const loadMoreHtml =
+      remainingCount > 0
+        ? `<div style="grid-column: 1 / -1; display:flex; justify-content:center; padding: 18px 0 6px;">
+             <button type="button" class="btn-leaf" data-action="loadMorePlants">
+               <i class="fa-solid fa-plus"></i> Load More Plants (${remainingCount} remaining)
+             </button>
+           </div>`
+        : '';
+
+    plantGridEl.innerHTML = cardsHtml + loadMoreHtml;
   }
 
   function syncCategoryTabUI() {
@@ -861,7 +938,14 @@ document.addEventListener('DOMContentLoaded', () => {
       const addGardenBtn = e.target.closest('[data-action="addToGarden"]');
       const askAiBtn = e.target.closest('[data-action="askAiAbout"]');
       const resetEmptyBtn = e.target.closest('[data-action="resetFilters"]');
+      const loadMoreBtn = e.target.closest('[data-action="loadMorePlants"]');
       const askQueryBtn = e.target.closest('[data-action="askBotanistQuery"]');
+
+      if (loadMoreBtn) {
+        state.galleryVisibleCount += 24;
+        renderPlantGallery();
+        return;
+      }
 
       if (resetEmptyBtn) {
         resetEncyclopediaFilters();
@@ -1485,6 +1569,18 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>`;
       })
       .join('');
+
+    const remainingCount = filtered.length - visiblePlants.length;
+    const loadMoreHtml =
+      remainingCount > 0
+        ? `<div style="grid-column: 1 / -1; display:flex; justify-content:center; padding: 18px 0 6px;">
+             <button type="button" class="btn-leaf" data-action="loadMorePlants">
+               <i class="fa-solid fa-plus"></i> Load More Plants (${remainingCount} remaining)
+             </button>
+           </div>`
+        : '';
+
+    plantGridEl.innerHTML = cardsHtml + loadMoreHtml;
   }
 
   gardenSearchInput?.addEventListener('input', (e) => {
@@ -1665,7 +1761,18 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('plantFormModalTitle').textContent = 'Edit Plant';
       document.getElementById('plantNameInput').value = plant.plantName || '';
       document.getElementById('plantScientificInput').value = plant.scientificName || '';
-      document.getElementById('plantTypeInput').value = plant.plantType || '';
+      const typeSelect = document.getElementById('plantTypeInput');
+      const plantTypeVal = plant.plantType || 'Indoor';
+      if (typeSelect) {
+        const hasOption = Array.from(typeSelect.options).some((opt) => opt.value === plantTypeVal);
+        if (!hasOption && plantTypeVal) {
+          const opt = document.createElement('option');
+          opt.value = plantTypeVal;
+          opt.textContent = plantTypeVal;
+          typeSelect.appendChild(opt);
+        }
+        typeSelect.value = plantTypeVal;
+      }
       document.getElementById('plantLocationInput').value = plant.location || '';
       document.getElementById('plantHealthStatusInput').value = plant.healthStatus || 'healthy';
       document.getElementById('plantWaterFreqInput').value = plant.waterFrequencyDays || 7;
@@ -2940,7 +3047,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Auth Sync & Initial Boot
   // ----------------------------------------------------
   async function syncAuthenticatedData() {
+    window.PlantCareAuth?.updateNavbarAuthUI?.();
+
     if (!isUserLoggedIn()) {
+      state.userProfile = null;
       state.backendPlants = [];
       state.backendReminders = [];
       state.backendCareLogs = [];
@@ -2956,6 +3066,9 @@ document.addEventListener('DOMContentLoaded', () => {
       renderChatHistory();
       renderHomeDashboard();
       updateSettingsSummary();
+      if (state.currentView !== 'auth') {
+        navigateTo('auth');
+      }
       return;
     }
 
@@ -2970,6 +3083,7 @@ document.addEventListener('DOMContentLoaded', () => {
           window.PlantCareAPI.apiRequest('/api/plants/care-logs/', { method: 'GET' }),
           window.PlantCareAPI.apiRequest('/api/chatbot/', { method: 'GET' }),
         ]);
+        state.userProfile = profile || null;
         state.savedBookmarks = new Set(
           Array.isArray(profile?.favorite_plant_ids) ? profile.favorite_plant_ids : []
         );
@@ -2994,6 +3108,17 @@ document.addEventListener('DOMContentLoaded', () => {
     renderHomeDashboard();
     updateSettingsSummary();
   }
+
+  document.getElementById('navEditProfileBtn')?.addEventListener('click', () => {
+    window.PlantCareProfile?.openProfileModal();
+  });
+
+  window.addEventListener('plantcare:profile-updated', (e) => {
+    if (e.detail) {
+      state.userProfile = e.detail;
+      renderDashboardAuthUI();
+    }
+  });
 
   if (window.PlantCareAuth) {
     window.PlantCareAuth.initAuth({
@@ -3020,9 +3145,14 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(checkDueReminderNotifications, 60000);
 
   const initialHash = window.location.hash.replace('#', '').trim();
-  if (initialHash === 'login' || initialHash === 'register') {
-    window.PlantCareAuth?.openAuthModal(initialHash);
-  } else if (VALID_VIEWS.has(initialHash)) {
+  if (!isUserLoggedIn()) {
+    navigateTo('auth', { updateHash: true });
+    if (initialHash === 'login' || initialHash === 'register') {
+      window.PlantCareAuth?.switchGateTab?.(initialHash);
+    }
+  } else if (initialHash === 'login' || initialHash === 'register' || initialHash === 'auth' || !VALID_VIEWS.has(initialHash)) {
+    navigateTo('home', { updateHash: true });
+  } else {
     navigateTo(initialHash, { updateHash: false });
   }
 

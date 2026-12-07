@@ -151,7 +151,18 @@ window.PlantCarePlants = (() => {
       if (titleEl) titleEl.textContent = 'Edit Plant';
       document.getElementById('plantNameInput').value = plant.plant_name || '';
       document.getElementById('plantScientificInput').value = plant.scientific_name || '';
-      document.getElementById('plantTypeInput').value = plant.plant_type || '';
+      const typeSelect = document.getElementById('plantTypeInput');
+      const plantTypeVal = plant.plant_type || 'Indoor';
+      if (typeSelect) {
+        const hasOption = Array.from(typeSelect.options).some((opt) => opt.value === plantTypeVal);
+        if (!hasOption && plantTypeVal) {
+          const opt = document.createElement('option');
+          opt.value = plantTypeVal;
+          opt.textContent = plantTypeVal;
+          typeSelect.appendChild(opt);
+        }
+        typeSelect.value = plantTypeVal;
+      }
       document.getElementById('plantLocationInput').value = plant.location || '';
       document.getElementById('plantHealthStatusInput').value = plant.health_status || 'unknown';
     } else {
