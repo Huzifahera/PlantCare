@@ -297,16 +297,19 @@
           <div class="section-tag">
             <i class="fa-solid fa-seedling"></i> Plant Library
           </div>
-          <h2>Explore Indoor Plants</h2>
-          <p>
+          <h2 id="librarySectionTitle">Explore Indoor Plants</h2>
+          <p id="librarySectionDesc">
             Discover indoor plants and filter them by category, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.
           </p>
         </div>
 
-        <!-- Phase 1 Main Category -->
-        <div class="category-tabs" style="justify-content: center; margin-bottom: 18px;" aria-label="Plant Library main category">
+        <!-- Main Categories -->
+        <div class="category-tabs" id="mainCategoryTabs" style="justify-content: center; margin-bottom: 18px;" aria-label="Plant Library main categories">
           <button type="button" class="tab-btn active" data-main-category="indoor-plants">
             <i class="fa-solid fa-house-chimney-window"></i> Indoor Plants
+          </button>
+          <button type="button" class="tab-btn" data-main-category="vegetables">
+            <i class="fa-solid fa-carrot"></i> Vegetables
           </button>
         </div>
 
@@ -322,6 +325,16 @@
             <button type="button" class="tab-btn" data-category="Low Light">Low Light</button>
             <button type="button" class="tab-btn" data-category="Air Purifier">Air Purifier</button>
             <button type="button" class="tab-btn" data-category="Fast Growing">Fast Growing</button>
+            <button type="button" class="tab-btn" data-category="Favorites">❤️ Favorites</button>
+          </div>
+
+          <div class="category-tabs" id="vegetableCategoryTabs" style="display: none;">
+            <button type="button" class="tab-btn active" data-category="All">All Vegetables</button>
+            <button type="button" class="tab-btn" data-category="Leafy Vegetables">Leafy Vegetables</button>
+            <button type="button" class="tab-btn" data-category="Fruiting Vegetables">Fruiting Vegetables</button>
+            <button type="button" class="tab-btn" data-category="Gourds">Gourds</button>
+            <button type="button" class="tab-btn" data-category="Root Vegetables">Root Vegetables</button>
+            <button type="button" class="tab-btn" data-category="Seasonal Vegetables">Seasonal Vegetables</button>
             <button type="button" class="tab-btn" data-category="Favorites">❤️ Favorites</button>
           </div>
 

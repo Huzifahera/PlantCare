@@ -17,6 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const state = {
     currentView: 'home',
     searchQuery: '',
+    selectedMainCategory: 'indoor-plants',
     selectedCategory: 'All',
     selectedDifficulty: 'All',
     selectedSunlight: 'All',
@@ -600,7 +601,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const heroSearchInput = document.getElementById('heroSearchInput');
   const heroSearchBtn = document.getElementById('heroSearchBtn');
   const gallerySearchInput = document.getElementById('gallerySearchInput');
+  const mainCategoryTabsEl = document.getElementById('mainCategoryTabs');
   const categoryTabsEl = document.getElementById('categoryTabs');
+  const vegetableCategoryTabsEl = document.getElementById('vegetableCategoryTabs');
+  const librarySectionTitleEl = document.getElementById('librarySectionTitle');
+  const librarySectionDescEl = document.getElementById('librarySectionDesc');
   const filterDifficultyEl = document.getElementById('filterDifficulty');
   const filterSunlightEl = document.getElementById('filterSunlight');
   const filterWateringEl = document.getElementById('filterWatering');
@@ -640,7 +645,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!plantGridEl) return;
 
     const query = state.searchQuery.trim().toLowerCase();
-    const filtered = PLANT_DATABASE.filter((plant) => {
+    const isVegetablesMain = state.selectedMainCategory === 'vegetables';
+    const mainPool = PLANT_DATABASE.filter((plant) =>
+      isVegetablesMain ? plant.category === 'Vegetables' : plant.category !== 'Vegetables'
+    );
+
+    const filtered = mainPool.filter((plant) => {
       const matchesSearch =
         !query ||
         plant.name.toLowerCase().includes(query) ||
@@ -652,6 +662,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const cat = (state.selectedCategory || 'All').toLowerCase();
       if (cat === 'favorites') {
         matchesCategory = state.savedBookmarks.has(plant.id);
+      } else if (isVegetablesMain) {
+        if (cat !== 'all') {
+          matchesCategory = (plant.subCategory || '').toLowerCase() === cat;
+        }
       } else if (cat === 'pet friendly') {
         matchesCategory = Boolean(plant.petFriendly);
       } else if (cat === 'flowering') {
@@ -691,7 +705,7 @@ document.addEventListener('DOMContentLoaded', () => {
       filtered.sort((a, b) => (difficultyRank[a.difficulty] || 99) - (difficultyRank[b.difficulty] || 99));
     }
 
-    const filterKey = `${query}|${state.selectedCategory}|${state.selectedDifficulty}|${state.selectedSunlight}|${state.selectedWatering}|${state.selectedSort}`;
+    const filterKey = `${state.selectedMainCategory}|${query}|${state.selectedCategory}|${state.selectedDifficulty}|${state.selectedSunlight}|${state.selectedWatering}|${state.selectedSort}`;
     if (filterKey !== state.lastGalleryFilterKey) {
       state.galleryVisibleCount = 24;
       state.lastGalleryFilterKey = filterKey;
@@ -702,8 +716,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (encyclopediaResultsCountEl) {
       encyclopediaResultsCountEl.textContent =
         filtered.length > visiblePlants.length
-          ? `Showing ${visiblePlants.length} of ${filtered.length} species (${PLANT_DATABASE.length} total)`
-          : `Showing ${filtered.length} of ${PLANT_DATABASE.length} species`;
+          ? `Showing ${visiblePlants.length} of ${filtered.length} species (${mainPool.length} total)`
+          : `Showing ${filtered.length} of ${mainPool.length} species`;
     }
 
     if (filtered.length === 0) {
@@ -785,8 +799,25 @@ document.addEventListener('DOMContentLoaded', () => {
     plantGridEl.innerHTML = cardsHtml + loadMoreHtml;
   }
 
+  function syncMainCategoryUI() {
+    const isVegetables = state.selectedMainCategory === 'vegetables';
+    document.querySelectorAll('#mainCategoryTabs .tab-btn').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-main-category') === state.selectedMainCategory);
+    });
+    if (categoryTabsEl) categoryTabsEl.style.display = isVegetables ? 'none' : 'flex';
+    if (vegetableCategoryTabsEl) vegetableCategoryTabsEl.style.display = isVegetables ? 'flex' : 'none';
+    if (librarySectionTitleEl) {
+      librarySectionTitleEl.textContent = isVegetables ? 'Explore Vegetables' : 'Explore Indoor Plants';
+    }
+    if (librarySectionDescEl) {
+      librarySectionDescEl.textContent = isVegetables
+        ? 'Discover popular Bangladeshi and South Asian vegetables by type, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.'
+        : 'Discover indoor plants and filter them by category, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.';
+    }
+  }
+
   function syncCategoryTabUI() {
-    document.querySelectorAll('#categoryTabs .tab-btn').forEach((b) => {
+    document.querySelectorAll('#categoryTabs .tab-btn, #vegetableCategoryTabs .tab-btn').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-category') === state.selectedCategory);
     });
   }
@@ -880,8 +911,32 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (mainCategoryTabsEl) {
+    mainCategoryTabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab-btn');
+      if (!btn) return;
+      const mainCat = btn.getAttribute('data-main-category') || 'indoor-plants';
+      if (state.selectedMainCategory === mainCat) return;
+      state.selectedMainCategory = mainCat;
+      state.selectedCategory = 'All';
+      syncMainCategoryUI();
+      syncCategoryTabUI();
+      renderPlantGallery();
+    });
+  }
+
   if (categoryTabsEl) {
     categoryTabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab-btn');
+      if (!btn) return;
+      state.selectedCategory = btn.getAttribute('data-category');
+      syncCategoryTabUI();
+      renderPlantGallery();
+    });
+  }
+
+  if (vegetableCategoryTabsEl) {
+    vegetableCategoryTabsEl.addEventListener('click', (e) => {
       const btn = e.target.closest('.tab-btn');
       if (!btn) return;
       state.selectedCategory = btn.getAttribute('data-category');
@@ -893,10 +948,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.filter-chip[data-filter]').forEach((chip) => {
     chip.addEventListener('click', () => {
       const selected = chip.getAttribute('data-filter');
+      state.selectedMainCategory = 'indoor-plants';
       state.selectedCategory = selected;
       document.querySelectorAll('.filter-chip[data-filter]').forEach((c) => {
         c.classList.toggle('active', c.getAttribute('data-filter') === selected);
       });
+      syncMainCategoryUI();
       syncCategoryTabUI();
       renderPlantGallery();
       navigateTo('encyclopedia');
@@ -1587,18 +1644,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>`;
       })
       .join('');
-
-    const remainingCount = filtered.length - visiblePlants.length;
-    const loadMoreHtml =
-      remainingCount > 0
-        ? `<div style="grid-column: 1 / -1; display:flex; justify-content:center; padding: 18px 0 6px;">
-             <button type="button" class="btn-leaf" data-action="loadMorePlants">
-               <i class="fa-solid fa-plus"></i> Load More Plants (${remainingCount} remaining)
-             </button>
-           </div>`
-        : '';
-
-    plantGridEl.innerHTML = cardsHtml + loadMoreHtml;
   }
 
   gardenSearchInput?.addEventListener('input', (e) => {
