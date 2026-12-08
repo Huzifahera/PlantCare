@@ -629,6 +629,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const fruitCategoryTabsEl = document.getElementById('fruitCategoryTabs');
   const flowerCategoryTabsEl = document.getElementById('flowerCategoryTabs');
   const herbCategoryTabsEl = document.getElementById('herbCategoryTabs');
+  const outdoorCategoryTabsEl = document.getElementById('outdoorCategoryTabs');
   const librarySectionTitleEl = document.getElementById('librarySectionTitle');
   const librarySectionDescEl = document.getElementById('librarySectionDesc');
   const filterDifficultyEl = document.getElementById('filterDifficulty');
@@ -674,16 +675,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const isFruitsMain = state.selectedMainCategory === 'fruits';
     const isFlowersMain = state.selectedMainCategory === 'flowers';
     const isHerbsMain = state.selectedMainCategory === 'herbs-medicinal';
+    const isOutdoorMain = state.selectedMainCategory === 'outdoor-plants';
     const mainPool = PLANT_DATABASE.filter((plant) => {
       if (isVegetablesMain) return plant.category === 'Vegetables';
       if (isFruitsMain) return plant.category === 'Fruits';
       if (isFlowersMain) return plant.category === 'Flowers';
       if (isHerbsMain) return plant.category === 'Herbs & Medicinal';
+      if (isOutdoorMain) return plant.category === 'Outdoor Plants';
       return (
         plant.category !== 'Vegetables' &&
         plant.category !== 'Fruits' &&
         plant.category !== 'Flowers' &&
-        plant.category !== 'Herbs & Medicinal'
+        plant.category !== 'Herbs & Medicinal' &&
+        plant.category !== 'Outdoor Plants'
       );
     });
 
@@ -703,7 +707,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cat !== 'all') {
           matchesCategory = (plant.subCategory || '').toLowerCase() === cat;
         }
-      } else if (isFruitsMain || isFlowersMain || isHerbsMain) {
+      } else if (isFruitsMain || isFlowersMain || isHerbsMain || isOutdoorMain) {
         if (cat !== 'all') {
           const subs = Array.isArray(plant.subCategories)
             ? plant.subCategories.map((s) => s.toLowerCase())
@@ -848,16 +852,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const isFruits = state.selectedMainCategory === 'fruits';
     const isFlowers = state.selectedMainCategory === 'flowers';
     const isHerbs = state.selectedMainCategory === 'herbs-medicinal';
+    const isOutdoor = state.selectedMainCategory === 'outdoor-plants';
     document.querySelectorAll('#mainCategoryTabs .tab-btn').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-main-category') === state.selectedMainCategory);
     });
     if (categoryTabsEl) {
-      categoryTabsEl.style.display = !isVegetables && !isFruits && !isFlowers && !isHerbs ? 'flex' : 'none';
+      categoryTabsEl.style.display = !isVegetables && !isFruits && !isFlowers && !isHerbs && !isOutdoor ? 'flex' : 'none';
     }
     if (vegetableCategoryTabsEl) vegetableCategoryTabsEl.style.display = isVegetables ? 'flex' : 'none';
     if (fruitCategoryTabsEl) fruitCategoryTabsEl.style.display = isFruits ? 'flex' : 'none';
     if (flowerCategoryTabsEl) flowerCategoryTabsEl.style.display = isFlowers ? 'flex' : 'none';
     if (herbCategoryTabsEl) herbCategoryTabsEl.style.display = isHerbs ? 'flex' : 'none';
+    if (outdoorCategoryTabsEl) outdoorCategoryTabsEl.style.display = isOutdoor ? 'flex' : 'none';
     if (librarySectionTitleEl) {
       librarySectionTitleEl.textContent = isVegetables
         ? 'Explore Vegetables'
@@ -867,7 +873,9 @@ document.addEventListener('DOMContentLoaded', () => {
             ? 'Explore Flowers'
             : isHerbs
               ? 'Explore Herbs, Spices & Medicinal Plants'
-              : 'Explore Indoor Plants';
+              : isOutdoor
+                ? 'Explore Outdoor Plants'
+                : 'Explore Indoor Plants';
     }
     if (librarySectionDescEl) {
       librarySectionDescEl.textContent = isVegetables
@@ -878,14 +886,16 @@ document.addEventListener('DOMContentLoaded', () => {
             ? 'Discover popular Bangladeshi and South Asian flowers by type, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.'
             : isHerbs
               ? 'Discover culinary herbs, spices, and medicinal plants common in Bangladesh and South Asia. Filter by type, difficulty, sunlight, and watering schedule or add them to My Garden.'
-              : 'Discover indoor plants and filter them by category, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.';
+              : isOutdoor
+                ? 'Discover shade trees, palms, shrubs, climbers, and ground covers suited to Bangladesh and South Asian climates. Filter by type, sunlight, and watering schedule or add them to My Garden.'
+                : 'Discover indoor plants and filter them by category, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.';
     }
   }
 
   function syncCategoryTabUI() {
     document
       .querySelectorAll(
-        '#categoryTabs .tab-btn, #vegetableCategoryTabs .tab-btn, #fruitCategoryTabs .tab-btn, #flowerCategoryTabs .tab-btn, #herbCategoryTabs .tab-btn'
+        '#categoryTabs .tab-btn, #vegetableCategoryTabs .tab-btn, #fruitCategoryTabs .tab-btn, #flowerCategoryTabs .tab-btn, #herbCategoryTabs .tab-btn, #outdoorCategoryTabs .tab-btn'
       )
       .forEach((b) => {
         b.classList.toggle('active', b.getAttribute('data-category') === state.selectedCategory);
@@ -1037,6 +1047,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (herbCategoryTabsEl) {
     herbCategoryTabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab-btn');
+      if (!btn) return;
+      state.selectedCategory = btn.getAttribute('data-category');
+      syncCategoryTabUI();
+      renderPlantGallery();
+    });
+  }
+
+  if (outdoorCategoryTabsEl) {
+    outdoorCategoryTabsEl.addEventListener('click', (e) => {
       const btn = e.target.closest('.tab-btn');
       if (!btn) return;
       state.selectedCategory = btn.getAttribute('data-category');
