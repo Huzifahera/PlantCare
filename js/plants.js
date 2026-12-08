@@ -84,7 +84,7 @@ window.PlantCarePlants = (() => {
         <div style="grid-column: 1 / -1; text-align: center; padding: 40px 20px; background: rgba(255,255,255,0.25); border-radius: 20px; border: 1px dashed var(--leaf-green-400);">
           <i class="fa-solid fa-seedling" style="font-size: 2.2rem; color: var(--leaf-green-400); margin-bottom: 10px; display: block;"></i>
           <h3>Your Garden is currently empty!</h3>
-          <p style="color: var(--text-muted); margin-top: 6px;">Click "Add Plant" above or track a plant from the Plant Encyclopedia.</p>
+          <p style="color: var(--text-muted); margin-top: 6px;">Click "Add Plant" above or track a plant from the Plant Library.</p>
         </div>
       `;
       return;

@@ -504,7 +504,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const recentEl = document.getElementById('homeRecentPlantsList');
     if (recentEl) {
       if (sortedByRecent.length === 0) {
-        recentEl.innerHTML = `<p style="color:var(--text-muted); font-size:0.88rem;">Your garden is empty. Add plants from the Encyclopedia or My Garden.</p>`;
+        recentEl.innerHTML = `<p style="color:var(--text-muted); font-size:0.88rem;">Your garden is empty. Add plants from the Plant Library or My Garden.</p>`;
       } else {
         recentEl.innerHTML = sortedByRecent
           .slice(0, 4)
@@ -1535,7 +1535,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div style="grid-column: 1 / -1; text-align: center; padding: 40px 20px; background: rgba(255,255,255,0.25); border-radius: 20px; border: 1px dashed var(--leaf-green-400);">
           <i class="fa-solid fa-seedling" style="font-size: 2.2rem; color: var(--leaf-green-400); margin-bottom: 10px; display: block;"></i>
           <h3>${plants.length === 0 ? 'Your Garden is empty' : 'No plants match your filter'}</h3>
-          <p style="color: var(--text-muted); margin-top: 6px;">Click "+ Add Plant" above or add species from the Plant Encyclopedia.</p>
+          <p style="color: var(--text-muted); margin-top: 6px;">Click "+ Add Plant" above or add species from the Plant Library.</p>
         </div>`;
       return;
     }

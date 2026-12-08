@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PlantCare - Smart Garden Plant Tracker & AI Botanist</title>
-  <meta name="description" content="Smart garden plant tracker with AI photo diagnosis, plant encyclopedia, care calendar, and Hugging Face AI Botanist.">
+  <meta name="description" content="Smart garden plant tracker with AI photo diagnosis, plant library, care calendar, and Hugging Face AI Botanist.">
 
   <!-- Google Fonts: Outfit & Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -38,7 +38,7 @@
 
       <ul class="nav-links" id="navLinks">
         <li><a href="#home" class="nav-link active" data-route="home"><i class="fa-solid fa-house"></i> Home</a></li>
-        <li><a href="#encyclopedia" class="nav-link" data-route="encyclopedia"><i class="fa-solid fa-book-open"></i> Encyclopedia</a></li>
+        <li><a href="#encyclopedia" class="nav-link" data-route="encyclopedia"><i class="fa-solid fa-book-open"></i> Plant Library</a></li>
         <li><a href="#scanner" class="nav-link" data-route="scanner"><i class="fa-solid fa-camera-retro"></i> AI Scanner</a></li>
         <li><a href="#garden" class="nav-link" data-route="garden"><i class="fa-solid fa-seedling"></i> My Garden</a></li>
         <li><a href="#calendar" class="nav-link" data-route="calendar"><i class="fa-solid fa-calendar-check"></i> Care Calendar</a></li>
@@ -160,7 +160,7 @@
             <!-- Live Search Bar -->
             <div class="hero-search-box">
               <i class="fa-solid fa-magnifying-glass search-icon"></i>
-              <input type="text" id="heroSearchInput" placeholder="Search encyclopedia: e.g. Monstera, Basil, Snake Plant..." autocomplete="off">
+              <input type="text" id="heroSearchInput" placeholder="Search plant library: e.g. Monstera, Basil, Snake Plant..." autocomplete="off">
               <button type="button" class="search-clear-btn" id="heroSearchClearBtn" aria-label="Clear search" title="Clear text" style="display: none;">
                 <i class="fa-solid fa-xmark"></i>
               </button>
@@ -290,17 +290,24 @@
       </div>
     </section>
 
-    <!-- ===================== VIEW 2: PLANT ENCYCLOPEDIA ===================== -->
+    <!-- ===================== VIEW 2: PLANT LIBRARY ===================== -->
     <section class="app-view explorer-section" id="view-encyclopedia" data-view="encyclopedia">
       <div class="container" id="explorerSection">
         <div class="section-header">
           <div class="section-tag">
-            <i class="fa-solid fa-seedling"></i> Plant Encyclopedia
+            <i class="fa-solid fa-seedling"></i> Plant Library
           </div>
-          <h2>Search & Discover Garden Plants</h2>
+          <h2>Explore Indoor Plants</h2>
           <p>
-            Filter by category, difficulty, sunlight, and watering schedule. Save favorites or add species directly to your garden.
+            Discover indoor plants and filter them by category, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.
           </p>
+        </div>
+
+        <!-- Phase 1 Main Category -->
+        <div class="category-tabs" style="justify-content: center; margin-bottom: 18px;" aria-label="Plant Library main category">
+          <button type="button" class="tab-btn active" data-main-category="indoor-plants">
+            <i class="fa-solid fa-house-chimney-window"></i> Indoor Plants
+          </button>
         </div>
 
         <div class="explorer-controls">
@@ -783,7 +790,7 @@
               <p class="pricing-desc">Essential plant care tracking for home window gardens.</p>
               <ul class="pricing-features">
                 <li><i class="fa-solid fa-check"></i> Track up to 15 garden plants</li>
-                <li><i class="fa-solid fa-check"></i> Full Plant Encyclopedia access</li>
+                <li><i class="fa-solid fa-check"></i> Full Plant Library access</li>
                 <li><i class="fa-solid fa-check"></i> Watering &amp; care reminders</li>
                 <li><i class="fa-solid fa-check"></i> Local browser JSON backup</li>
               </ul>
@@ -997,7 +1004,7 @@
           <h4>Platform Solutions</h4>
           <ul class="footer-links">
             <li><a href="#home" data-route="home"><i class="fa-solid fa-house"></i> Home Dashboard</a></li>
-            <li><a href="#encyclopedia" data-route="encyclopedia"><i class="fa-solid fa-book-open"></i> Plant Encyclopedia</a></li>
+            <li><a href="#encyclopedia" data-route="encyclopedia"><i class="fa-solid fa-book-open"></i> Plant Library</a></li>
             <li><a href="#scanner" data-route="scanner"><i class="fa-solid fa-camera-retro"></i> Vision AI Scanner</a></li>
             <li><a href="#garden" data-route="garden"><i class="fa-solid fa-seedling"></i> Garden Manager</a></li>
             <li><a href="#calendar" data-route="calendar"><i class="fa-solid fa-calendar-check"></i> Care Calendar</a></li>
