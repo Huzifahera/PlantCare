@@ -604,6 +604,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const mainCategoryTabsEl = document.getElementById('mainCategoryTabs');
   const categoryTabsEl = document.getElementById('categoryTabs');
   const vegetableCategoryTabsEl = document.getElementById('vegetableCategoryTabs');
+  const fruitCategoryTabsEl = document.getElementById('fruitCategoryTabs');
   const librarySectionTitleEl = document.getElementById('librarySectionTitle');
   const librarySectionDescEl = document.getElementById('librarySectionDesc');
   const filterDifficultyEl = document.getElementById('filterDifficulty');
@@ -646,9 +647,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const query = state.searchQuery.trim().toLowerCase();
     const isVegetablesMain = state.selectedMainCategory === 'vegetables';
-    const mainPool = PLANT_DATABASE.filter((plant) =>
-      isVegetablesMain ? plant.category === 'Vegetables' : plant.category !== 'Vegetables'
-    );
+    const isFruitsMain = state.selectedMainCategory === 'fruits';
+    const mainPool = PLANT_DATABASE.filter((plant) => {
+      if (isVegetablesMain) return plant.category === 'Vegetables';
+      if (isFruitsMain) return plant.category === 'Fruits';
+      return plant.category !== 'Vegetables' && plant.category !== 'Fruits';
+    });
 
     const filtered = mainPool.filter((plant) => {
       const matchesSearch =
@@ -665,6 +669,13 @@ document.addEventListener('DOMContentLoaded', () => {
       } else if (isVegetablesMain) {
         if (cat !== 'all') {
           matchesCategory = (plant.subCategory || '').toLowerCase() === cat;
+        }
+      } else if (isFruitsMain) {
+        if (cat !== 'all') {
+          const subs = Array.isArray(plant.subCategories)
+            ? plant.subCategories.map((s) => s.toLowerCase())
+            : [(plant.subCategory || '').toLowerCase()];
+          matchesCategory = subs.includes(cat);
         }
       } else if (cat === 'pet friendly') {
         matchesCategory = Boolean(plant.petFriendly);
@@ -801,25 +812,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function syncMainCategoryUI() {
     const isVegetables = state.selectedMainCategory === 'vegetables';
+    const isFruits = state.selectedMainCategory === 'fruits';
     document.querySelectorAll('#mainCategoryTabs .tab-btn').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-main-category') === state.selectedMainCategory);
     });
-    if (categoryTabsEl) categoryTabsEl.style.display = isVegetables ? 'none' : 'flex';
+    if (categoryTabsEl) categoryTabsEl.style.display = !isVegetables && !isFruits ? 'flex' : 'none';
     if (vegetableCategoryTabsEl) vegetableCategoryTabsEl.style.display = isVegetables ? 'flex' : 'none';
+    if (fruitCategoryTabsEl) fruitCategoryTabsEl.style.display = isFruits ? 'flex' : 'none';
     if (librarySectionTitleEl) {
-      librarySectionTitleEl.textContent = isVegetables ? 'Explore Vegetables' : 'Explore Indoor Plants';
+      librarySectionTitleEl.textContent = isVegetables
+        ? 'Explore Vegetables'
+        : isFruits
+          ? 'Explore Fruits'
+          : 'Explore Indoor Plants';
     }
     if (librarySectionDescEl) {
       librarySectionDescEl.textContent = isVegetables
         ? 'Discover popular Bangladeshi and South Asian vegetables by type, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.'
-        : 'Discover indoor plants and filter them by category, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.';
+        : isFruits
+          ? 'Discover popular Bangladeshi and South Asian fruit trees and plants by type, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.'
+          : 'Discover indoor plants and filter them by category, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.';
     }
   }
 
   function syncCategoryTabUI() {
-    document.querySelectorAll('#categoryTabs .tab-btn, #vegetableCategoryTabs .tab-btn').forEach((b) => {
-      b.classList.toggle('active', b.getAttribute('data-category') === state.selectedCategory);
-    });
+    document
+      .querySelectorAll('#categoryTabs .tab-btn, #vegetableCategoryTabs .tab-btn, #fruitCategoryTabs .tab-btn')
+      .forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-category') === state.selectedCategory);
+      });
   }
 
   const heroSearchClearBtn = document.getElementById('heroSearchClearBtn');
@@ -937,6 +958,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (vegetableCategoryTabsEl) {
     vegetableCategoryTabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab-btn');
+      if (!btn) return;
+      state.selectedCategory = btn.getAttribute('data-category');
+      syncCategoryTabUI();
+      renderPlantGallery();
+    });
+  }
+
+  if (fruitCategoryTabsEl) {
+    fruitCategoryTabsEl.addEventListener('click', (e) => {
       const btn = e.target.closest('.tab-btn');
       if (!btn) return;
       state.selectedCategory = btn.getAttribute('data-category');
