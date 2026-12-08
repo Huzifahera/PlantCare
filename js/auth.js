@@ -197,7 +197,7 @@ window.PlantCareAuth = (() => {
       logoutBtn.addEventListener('click', () => {
         logout();
         updateNavbarAuthUI();
-        window.PlantCareRouter?.navigateTo('auth');
+        window.PlantCareRouter?.navigateTo('home');
         if (onToast) onToast('Logged out successfully.', '👋');
       });
     }
@@ -283,8 +283,8 @@ window.PlantCareAuth = (() => {
     window.addEventListener('plantcare:auth-expired', () => {
       updateNavbarAuthUI();
       window.dispatchEvent(new CustomEvent('plantcare:auth-changed', { detail: { authenticated: false } }));
-      window.PlantCareRouter?.navigateTo('auth');
-      switchGateTab('login');
+      window.PlantCareRouter?.navigateTo('home');
+      openAuthModal('login');
       if (onToast) onToast('Session expired. Please log in again.', '🔒');
     });
 
