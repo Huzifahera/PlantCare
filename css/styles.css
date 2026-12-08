@@ -200,22 +200,24 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  white-space: nowrap;
+  gap: 8px;
   flex-shrink: 0;
   background: linear-gradient(135deg, #7ad565 0%, #63bb51 100%);
   color: #ffffff;
-  padding: 12px 26px;
+  padding: 12px 22px;
   border-radius: var(--radius-full);
+  font-family: inherit;
   font-weight: 600;
-  font-size: 0.98rem;
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  font-size: 0.94rem;
+  line-height: 1.25;
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
   cursor: pointer;
   transition: var(--transition);
   box-shadow: 0 6px 20px var(--leaf-green-glow), inset 0 1px 1px rgba(255, 255, 255, 0.6);
   position: relative;
   overflow: hidden;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  white-space: nowrap;
 }
 
 .btn-leaf:hover {
@@ -229,12 +231,6 @@ a {
   box-shadow: 0 4px 12px var(--leaf-green-glow);
 }
 
-.btn-leaf-sm {
-  padding: 8px 18px;
-  font-size: 0.86rem;
-  border-radius: var(--radius-full);
-}
-
 .btn-leaf-outline {
   display: inline-flex;
   align-items: center;
@@ -244,14 +240,17 @@ a {
   flex-shrink: 0;
   background: rgba(255, 255, 255, 0.35);
   color: var(--emerald-deep);
-  padding: 11px 24px;
+  padding: 12px 22px;
   border-radius: var(--radius-full);
+  font-family: inherit;
   font-weight: 600;
-  font-size: 0.98rem;
+  font-size: 0.94rem;
+  line-height: 1.25;
   border: 1.5px solid var(--leaf-green-400);
   backdrop-filter: var(--glass-blur);
   cursor: pointer;
   transition: var(--transition);
+  white-space: nowrap;
 }
 
 .btn-leaf-outline:hover {
@@ -266,22 +265,51 @@ a {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  white-space: nowrap;
   flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.45);
   color: var(--emerald-deep);
-  padding: 10px 20px;
+  padding: 12px 22px;
   border-radius: var(--radius-full);
+  font-family: inherit;
   font-weight: 600;
-  border: 1px solid var(--glass-border);
+  font-size: 0.94rem;
+  line-height: 1.25;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
   backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: 0 4px 16px rgba(19, 78, 56, 0.06), inset 0 1px 1px rgba(255, 255, 255, 0.85);
   cursor: pointer;
   transition: var(--transition);
+  white-space: nowrap;
 }
 
 .btn-glass:hover {
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.78);
+  border-color: var(--leaf-green-300);
   transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(19, 78, 56, 0.1), inset 0 1px 2px rgba(255, 255, 255, 0.95);
+}
+
+.btn-glass:active {
+  transform: translateY(0);
+}
+
+.btn-leaf-sm {
+  padding: 8px 18px;
+  font-size: 0.86rem;
+  border-radius: var(--radius-full);
+}
+
+.hero-cta-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 24px;
+  width: 100%;
+}
+
+.hero-cta-group > button {
+  width: 100%;
 }
 
 /* ==========================================================================
@@ -458,8 +486,8 @@ a {
 
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 50px;
+  grid-template-columns: 1fr 0.95fr;
+  gap: 44px;
   align-items: center;
 }
 
@@ -607,7 +635,7 @@ a {
 .quick-filter-rows {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   flex: 1;
   min-width: 0;
 }
@@ -615,17 +643,25 @@ a {
 .filter-strip-row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 7px;
   width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 2px 0;
+}
+
+.filter-strip-row::-webkit-scrollbar {
+  display: none;
 }
 
 .filter-chip {
   background: rgba(255, 255, 255, 0.45);
   border: 1.5px solid rgba(255, 255, 255, 0.85);
-  padding: 6px 14px;
+  padding: 5px 12px;
   border-radius: var(--radius-full);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--emerald-deep);
   cursor: pointer;
@@ -639,6 +675,7 @@ a {
   gap: 5px;
   user-select: none;
   box-shadow: 0 2px 8px rgba(19, 78, 56, 0.04);
+  flex-shrink: 0;
 }
 
 .filter-chip:hover {
@@ -682,20 +719,21 @@ a {
    ========================================================================== */
 .hero-visual-card {
   position: relative;
-  padding: 24px;
-  background: rgba(255, 255, 255, 0.28);
-  border-radius: 32px;
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  box-shadow: 0 30px 70px rgba(19, 78, 56, 0.15);
+  padding: 20px;
+  background: rgba(255, 255, 255, 0.34);
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 24px 60px rgba(19, 78, 56, 0.14);
 }
 
 .hero-plant-img-wrapper {
   position: relative;
   width: 100%;
-  height: 380px;
-  border-radius: 24px;
+  height: 390px;
+  border-radius: 20px;
   overflow: hidden;
-  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.1);
+  background: linear-gradient(145deg, #eef6f0 0%, #f9f7ef 100%);
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.05);
 }
 
 .hero-plant-img-wrapper img {
@@ -727,9 +765,9 @@ a {
 }
 
 .pill-ai-badge {
-  top: 18px;
-  right: 18px;
-  background: rgba(19, 78, 56, 0.85);
+  top: 16px;
+  right: 16px;
+  background: rgba(19, 78, 56, 0.88);
   color: #fff;
   border-color: rgba(255, 255, 255, 0.3);
 }
@@ -746,8 +784,8 @@ a {
 }
 
 .pill-health {
-  bottom: 20px;
-  left: 20px;
+  bottom: 16px;
+  left: 16px;
 }
 
 .health-dot {
@@ -756,24 +794,34 @@ a {
   background: #55efc4;
   border-radius: 50%;
   box-shadow: 0 0 10px #55efc4;
+  flex-shrink: 0;
 }
 
 .hero-plant-meta {
   margin-top: 18px;
+  padding: 2px 4px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
+}
+
+.hero-plant-info {
+  min-width: 0;
 }
 
 .hero-plant-info h3 {
-  font-size: 1.35rem;
-  margin-bottom: 2px;
+  font-size: 1.28rem;
+  line-height: 1.25;
+  margin-bottom: 4px;
 }
 
 .hero-plant-info span {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  font-style: italic;
+  display: block;
+  font-size: 0.86rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  font-style: normal;
 }
 
 .floating-care-bubble {
@@ -1081,30 +1129,43 @@ a {
 
 .explorer-controls {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 36px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  margin-bottom: 24px;
 }
 
 .category-tabs {
   display: flex;
+  align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 2px 0;
+  width: 100%;
+}
+
+.category-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab-btn {
-  background: rgba(255, 255, 255, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  padding: 8px 18px;
+  background: rgba(255, 255, 255, 0.42);
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  padding: 7px 15px;
   border-radius: var(--radius-full);
-  font-size: 0.9rem;
+  font-family: inherit;
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--text-secondary);
   cursor: pointer;
   transition: var(--transition);
   backdrop-filter: blur(10px);
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.25;
 }
 
 .tab-btn:hover, .tab-btn.active {
@@ -1116,35 +1177,44 @@ a {
 
 .gallery-search-input-box {
   position: relative;
-  width: 280px;
+  width: 100%;
+  max-width: 460px;
 }
 
 .gallery-search-input-box input {
   width: 100%;
-  padding: 9px 16px 9px 38px;
-  background: rgba(255, 255, 255, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  padding: 10px 40px 10px 40px;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1.5px solid rgba(255, 255, 255, 0.82);
   border-radius: var(--radius-full);
   outline: none;
   font-family: inherit;
-  font-size: 0.9rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: #0f172a;
   backdrop-filter: blur(12px);
   transition: var(--transition);
 }
 
+.gallery-search-input-box input::placeholder {
+  color: rgba(94, 126, 112, 0.55);
+  font-weight: 400;
+}
+
 .gallery-search-input-box input:focus {
-  background: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.8);
   border-color: var(--leaf-green-400);
   box-shadow: 0 4px 16px var(--leaf-green-glow);
 }
 
-.gallery-search-input-box i {
+.gallery-search-input-box > i {
   position: absolute;
-  left: 14px;
+  left: 15px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--leaf-green-600);
-  font-size: 0.9rem;
+  font-size: 0.92rem;
+  pointer-events: none;
 }
 
 /* Plant Card Grid */
@@ -2216,6 +2286,12 @@ a {
   }
   .footer-social-bar {
     justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-cta-group {
+    grid-template-columns: 1fr;
   }
 }
 

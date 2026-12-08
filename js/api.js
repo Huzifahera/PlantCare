@@ -1,6 +1,11 @@
 // PlantCare - API Configuration & Reusable Request Layer
 
-const API_BASE_URL = 'http://127.0.0.1:8000';
+const API_BASE_URL =
+  window.location.protocol === 'file:' ||
+  ((window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+    window.location.port !== '8000')
+    ? 'http://127.0.0.1:8000'
+    : window.location.origin;
 
 const TOKEN_KEYS = {
   access: 'plantcare_access_token',

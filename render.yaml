@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: plantcare
+    runtime: python
+    plan: free
+    buildCommand: "bash build.sh"
+    startCommand: "cd backend && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120"
+    healthCheckPath: /api/health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: HF_ROUTER_URL
+        value: https://api.groq.com/openai/v1/chat/completions
+      - key: HF_VISION_MODEL
+        value: qwen/qwen3.8-27b
+      - key: HF_CHAT_MODEL
+        value: qwen/qwen3.8-27b
+      - key: HF_TOKEN
+        sync: false
