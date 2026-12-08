@@ -627,6 +627,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const categoryTabsEl = document.getElementById('categoryTabs');
   const vegetableCategoryTabsEl = document.getElementById('vegetableCategoryTabs');
   const fruitCategoryTabsEl = document.getElementById('fruitCategoryTabs');
+  const flowerCategoryTabsEl = document.getElementById('flowerCategoryTabs');
   const librarySectionTitleEl = document.getElementById('librarySectionTitle');
   const librarySectionDescEl = document.getElementById('librarySectionDesc');
   const filterDifficultyEl = document.getElementById('filterDifficulty');
@@ -670,10 +671,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const query = state.searchQuery.trim().toLowerCase();
     const isVegetablesMain = state.selectedMainCategory === 'vegetables';
     const isFruitsMain = state.selectedMainCategory === 'fruits';
+    const isFlowersMain = state.selectedMainCategory === 'flowers';
     const mainPool = PLANT_DATABASE.filter((plant) => {
       if (isVegetablesMain) return plant.category === 'Vegetables';
       if (isFruitsMain) return plant.category === 'Fruits';
-      return plant.category !== 'Vegetables' && plant.category !== 'Fruits';
+      if (isFlowersMain) return plant.category === 'Flowers';
+      return plant.category !== 'Vegetables' && plant.category !== 'Fruits' && plant.category !== 'Flowers';
     });
 
     const filtered = mainPool.filter((plant) => {
@@ -692,7 +695,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cat !== 'all') {
           matchesCategory = (plant.subCategory || '').toLowerCase() === cat;
         }
-      } else if (isFruitsMain) {
+      } else if (isFruitsMain || isFlowersMain) {
         if (cat !== 'all') {
           const subs = Array.isArray(plant.subCategories)
             ? plant.subCategories.map((s) => s.toLowerCase())
@@ -835,31 +838,39 @@ document.addEventListener('DOMContentLoaded', () => {
   function syncMainCategoryUI() {
     const isVegetables = state.selectedMainCategory === 'vegetables';
     const isFruits = state.selectedMainCategory === 'fruits';
+    const isFlowers = state.selectedMainCategory === 'flowers';
     document.querySelectorAll('#mainCategoryTabs .tab-btn').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-main-category') === state.selectedMainCategory);
     });
-    if (categoryTabsEl) categoryTabsEl.style.display = !isVegetables && !isFruits ? 'flex' : 'none';
+    if (categoryTabsEl) categoryTabsEl.style.display = !isVegetables && !isFruits && !isFlowers ? 'flex' : 'none';
     if (vegetableCategoryTabsEl) vegetableCategoryTabsEl.style.display = isVegetables ? 'flex' : 'none';
     if (fruitCategoryTabsEl) fruitCategoryTabsEl.style.display = isFruits ? 'flex' : 'none';
+    if (flowerCategoryTabsEl) flowerCategoryTabsEl.style.display = isFlowers ? 'flex' : 'none';
     if (librarySectionTitleEl) {
       librarySectionTitleEl.textContent = isVegetables
         ? 'Explore Vegetables'
         : isFruits
           ? 'Explore Fruits'
-          : 'Explore Indoor Plants';
+          : isFlowers
+            ? 'Explore Flowers'
+            : 'Explore Indoor Plants';
     }
     if (librarySectionDescEl) {
       librarySectionDescEl.textContent = isVegetables
         ? 'Discover popular Bangladeshi and South Asian vegetables by type, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.'
         : isFruits
           ? 'Discover popular Bangladeshi and South Asian fruit trees and plants by type, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.'
-          : 'Discover indoor plants and filter them by category, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.';
+          : isFlowers
+            ? 'Discover popular Bangladeshi and South Asian flowers by type, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.'
+            : 'Discover indoor plants and filter them by category, difficulty, sunlight requirements, and watering schedule. Save your favorite plants or add species directly to My Garden.';
     }
   }
 
   function syncCategoryTabUI() {
     document
-      .querySelectorAll('#categoryTabs .tab-btn, #vegetableCategoryTabs .tab-btn, #fruitCategoryTabs .tab-btn')
+      .querySelectorAll(
+        '#categoryTabs .tab-btn, #vegetableCategoryTabs .tab-btn, #fruitCategoryTabs .tab-btn, #flowerCategoryTabs .tab-btn'
+      )
       .forEach((b) => {
         b.classList.toggle('active', b.getAttribute('data-category') === state.selectedCategory);
       });
@@ -990,6 +1001,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (fruitCategoryTabsEl) {
     fruitCategoryTabsEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab-btn');
+      if (!btn) return;
+      state.selectedCategory = btn.getAttribute('data-category');
+      syncCategoryTabUI();
+      renderPlantGallery();
+    });
+  }
+
+  if (flowerCategoryTabsEl) {
+    flowerCategoryTabsEl.addEventListener('click', (e) => {
       const btn = e.target.closest('.tab-btn');
       if (!btn) return;
       state.selectedCategory = btn.getAttribute('data-category');
@@ -1559,7 +1580,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const fd = new FormData();
         fd.append('plant_name', plant.name);
         if (plant.scientificName) fd.append('scientific_name', plant.scientificName);
-        if (plant.category) fd.append('plant_type', plant.category);
+        if (plant.plantType || plant.category) fd.append('plant_type', plant.plantType || plant.category);
         if (plant.imageFile) {
           fd.append('plant_image', plant.imageFile);
         } else if (plant.image && /^https?:\/\//i.test(plant.image)) {
@@ -1589,7 +1610,7 @@ document.addEventListener('DOMContentLoaded', () => {
       nickname: plant.name,
       plantName: plant.name,
       scientificName: plant.scientificName || '',
-      plantType: plant.category || 'Garden',
+      plantType: plant.plantType || plant.category || 'Garden',
       image: plant.image || FALLBACK_PLANT_IMG,
       location: 'Indoor / Patio',
       healthStatus: resolvedHealth,
