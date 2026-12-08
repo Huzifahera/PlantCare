@@ -1070,8 +1070,23 @@ document.addEventListener('DOMContentLoaded', () => {
       const selected = chip.getAttribute('data-filter');
       state.selectedMainCategory = 'indoor-plants';
       state.selectedCategory = selected;
-      document.querySelectorAll('.filter-chip[data-filter]').forEach((c) => {
-        c.classList.toggle('active', c.getAttribute('data-filter') === selected);
+      document.querySelectorAll('.filter-chip').forEach((c) => {
+        c.classList.toggle('active', c === chip);
+      });
+      syncMainCategoryUI();
+      syncCategoryTabUI();
+      renderPlantGallery();
+      navigateTo('encyclopedia');
+    });
+  });
+
+  document.querySelectorAll('.filter-chip[data-main-filter]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const mainCat = chip.getAttribute('data-main-filter');
+      state.selectedMainCategory = mainCat;
+      state.selectedCategory = 'All';
+      document.querySelectorAll('.filter-chip').forEach((c) => {
+        c.classList.toggle('active', c === chip);
       });
       syncMainCategoryUI();
       syncCategoryTabUI();
