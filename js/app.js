@@ -311,6 +311,18 @@ document.addEventListener('DOMContentLoaded', () => {
     return plant.health_status === 'unhealthy' || plant.health_status === 'critical' ? 0 : null;
   }
 
+  function findLibraryImage(plantName, scientificName) {
+    if (typeof PLANT_DATABASE === 'undefined') return '';
+    const nameLower = (plantName || '').trim().toLowerCase();
+    const sciLower = (scientificName || '').trim().toLowerCase();
+    const match = PLANT_DATABASE.find(
+      (db) =>
+        (nameLower && db.name.toLowerCase() === nameLower) ||
+        (sciLower && db.scientificName.toLowerCase() === sciLower)
+    );
+    return match ? match.image : '';
+  }
+
   function getActiveGardenPlants() {
     if (isUserLoggedIn()) {
       return state.backendPlants.map((p) => {
@@ -331,7 +343,11 @@ document.addEventListener('DOMContentLoaded', () => {
           plantType: p.plant_type || 'General',
           location: p.location || 'Unspecified',
           healthStatus: p.health_status || 'unknown',
-          image: window.PlantCareAPI.resolveMediaUrl(p.plant_image) || FALLBACK_PLANT_IMG,
+          image:
+            window.PlantCareAPI.resolveMediaUrl(p.plant_image) ||
+            p.image_url ||
+            findLibraryImage(p.plant_name, p.scientific_name) ||
+            FALLBACK_PLANT_IMG,
           waterFrequencyDays: 7,
           daysUntilWater: computeDaysUntilWater(p, careHistory, state.backendReminders),
           streakDays: computeCareStreakDays(careHistory),
@@ -340,7 +356,13 @@ document.addEventListener('DOMContentLoaded', () => {
         };
       });
     }
-    return state.myGarden;
+    return state.myGarden.map((item) => {
+      if (!item.image || item.image === FALLBACK_PLANT_IMG) {
+        const libImg = findLibraryImage(item.plantName || item.nickname, item.scientificName);
+        if (libImg) return { ...item, image: libImg };
+      }
+      return item;
+    });
   }
 
   function getActiveReminders() {
@@ -1538,7 +1560,11 @@ document.addEventListener('DOMContentLoaded', () => {
         fd.append('plant_name', plant.name);
         if (plant.scientificName) fd.append('scientific_name', plant.scientificName);
         if (plant.category) fd.append('plant_type', plant.category);
-        if (plant.imageFile) fd.append('plant_image', plant.imageFile);
+        if (plant.imageFile) {
+          fd.append('plant_image', plant.imageFile);
+        } else if (plant.image && /^https?:\/\//i.test(plant.image)) {
+          fd.append('image_url', plant.image);
+        }
         fd.append('location', 'Home Garden');
         fd.append('health_status', resolvedHealth);
         await window.PlantCarePlants.createPlant(fd);

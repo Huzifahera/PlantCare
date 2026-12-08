@@ -39,6 +39,12 @@ class Plant(models.Model):
         null=True
     )
 
+    image_url = models.URLField(
+        max_length=500,
+        blank=True,
+        default=''
+    )
+
     location = models.CharField(
         max_length=200,
         blank=True
