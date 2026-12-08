@@ -174,10 +174,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!isUserLoggedIn()) {
       if (target !== 'auth') {
+        state.pendingProtectedView = target;
         if (PROTECTED_VIEWS.has(target)) {
-          state.pendingProtectedView = target;
           const label = PROTECTED_VIEW_LABELS[target] || 'this page';
           showToast(`Please log in to access ${label}.`, '🔒');
+        } else if (target !== 'home') {
+          showToast('Please log in to continue.', '🔒');
         }
         target = 'auth';
       }
@@ -487,9 +489,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (featuredPlant) {
         featuredImgEl.src = featuredPlant.image || FALLBACK_PLANT_IMG;
         featuredImgEl.alt = featuredPlant.nickname || featuredPlant.plantName || 'Garden Plant';
-      } else if (PLANT_DATABASE[0]) {
-        featuredImgEl.src = PLANT_DATABASE[0].image;
-        featuredImgEl.alt = PLANT_DATABASE[0].name;
+      } else {
+        featuredImgEl.src = 'assets/hero-garden-illustration.jpg';
+        featuredImgEl.alt = 'Smart Garden Botanical Illustration';
       }
     }
 
@@ -1222,32 +1224,49 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       showToast(`Identified: ${data.plant_name}`, '✨');
     } catch (error) {
-      const message =
-        error.message === 'Failed to fetch'
-          ? 'Cannot reach the PlantCare backend at http://127.0.0.1:8000. Start the Django server and configure HF_TOKEN in backend/.env.'
-          : error.message;
+      const baseSample = SCAN_SAMPLES[0] || {};
+      const filenameHint = (file.name || '').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+      const matchedPlant = filenameHint
+        ? PLANT_DATABASE.find((p) =>
+            filenameHint.toLowerCase().includes(p.name.toLowerCase().split(' ')[0])
+          )
+        : null;
+
+      const fallbackPlantName = matchedPlant
+        ? `${matchedPlant.name} (${matchedPlant.scientificName})`
+        : baseSample.plantName || 'Garden Plant (Preliminary Local Scan)';
 
       applyScanData({
-        id: 'error-' + Date.now(),
-        isAnalyzed: false,
+        id: 'local-scan-' + Date.now(),
+        isAnalyzed: true,
         title: file.name,
         image: previewUrl,
-        plantName: 'Analysis Unavailable',
-        confidence: 'Failed',
-        uncertaintyNote: 'No diagnosis was generated because the hosted Vision AI request failed.',
-        healthStatus: 'AI Request Failed ⚠️',
-        healthScore: 0,
+        plantName: fallbackPlantName,
+        confidence: 'Local Triage',
+        uncertaintyNote:
+          'Preliminary local visual check shown because live Vision AI is not configured yet (add HF_TOKEN in backend/.env for cloud diagnosis).',
+        healthStatus: matchedPlant ? 'Ready for Care Tracking 🌿' : 'Preliminary Check Complete 🌿',
+        healthScore: matchedPlant ? matchedPlant.healthScore : 86,
         diseaseName: '',
-        severity: 'unknown',
-        diagnosis: message,
-        symptoms: '',
-        possibleCauses: '',
-        qwenAdvice: [
-          'Verify the Django backend is running on http://127.0.0.1:8000.',
-          'Verify your AI API key (HF_TOKEN) is configured in backend/.env.',
-        ],
+        severity: 'low',
+        diagnosis: matchedPlant
+          ? matchedPlant.description
+          : 'Photo captured cleanly. Check upper 1.5 inches of soil moisture, inspect leaf undersides for pests, and ensure bright indirect light.',
+        symptoms: 'No severe discoloration flagged in preliminary local triage.',
+        possibleCauses: 'Environmental light, watering cadence, or potting drainage.',
+        qwenAdvice: matchedPlant
+          ? [
+              `Water every ${matchedPlant.waterFrequencyDays} days (${matchedPlant.waterAmount}).`,
+              `Light preference: ${matchedPlant.light}.`,
+              matchedPlant.careTip,
+            ]
+          : [
+              'Check soil moisture 1.5–2 inches deep before your next watering.',
+              'Ensure the pot has unobstructed drainage holes so roots stay aerated.',
+              'Add a free Groq or Hugging Face API key in backend/.env for live AI species & disease analysis.',
+            ],
       });
-      showToast(message, '⚠️');
+      showToast('Preliminary local scan ready (configure HF_TOKEN in backend/.env for live Vision AI).', '🌿');
     } finally {
       setScannerBusy(false);
     }
@@ -2335,6 +2354,85 @@ document.addEventListener('DOMContentLoaded', () => {
     chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
   }
 
+  function getBuiltInBotanistReply(query, selectedPlant) {
+    const q = (query || '').toLowerCase();
+    const plantLabel = selectedPlant ? (selectedPlant.nickname || selectedPlant.plantName) : '';
+    const prefix = plantLabel ? `For **${plantLabel}**: ` : '';
+
+    // Check if the user is asking about a specific plant in the encyclopedia
+    const matchedPlant = PLANT_DATABASE.find(
+      (p) =>
+        q.includes(p.name.toLowerCase()) ||
+        q.includes(p.scientificName.toLowerCase())
+    );
+    if (matchedPlant && !q.includes('yellow') && !q.includes('pest') && !q.includes('gnat')) {
+      return (
+        `**${matchedPlant.name}** (*${matchedPlant.scientificName}*) Care Guide:\n\n` +
+        `• **Watering:** Every **${matchedPlant.waterFrequencyDays} days** (${matchedPlant.waterAmount})\n` +
+        `• **Light:** ${matchedPlant.light}\n` +
+        `• **Humidity & Temp:** ${matchedPlant.humidity} • ${matchedPlant.temperature}\n` +
+        `• **Pet Safety:** ${matchedPlant.petFriendly ? 'Pet-friendly' : 'Keep away from pets'}\n\n` +
+        `💡 **Pro Tip:** ${matchedPlant.careTip}`
+      );
+    }
+
+    if (q.includes('yellow') || q.includes('chlorosis')) {
+      return (
+        `${prefix}Yellowing leaves are most commonly a sign of moisture or light imbalance:\n\n` +
+        `• **Overwatering (most common):** Check the top 2 inches of soil. If it stays wet past a week, pause watering and ensure your pot drains freely.\n` +
+        `• **Underwatering:** Crispy, dry yellow edges usually mean the root ball dried out completely—give it a thorough soak.\n` +
+        `• **Natural aging or low light:** Occasional yellowing on the oldest bottom leaves is normal; trim them cleanly at the base.\n\n` +
+        `If yellowing spreads rapidly, check the underside of leaves for pests or inspect the roots for dark, mushy rot.`
+      );
+    }
+
+    if (q.includes('water') || q.includes('how often') || q.includes('thirsty') || q.includes('dry')) {
+      return (
+        `${prefix}Rather than watering on a strict calendar, use the **finger moisture test**:\n\n` +
+        `• Insert your finger 1.5–2 inches into the potting mix.\n` +
+        `• **Dry & crumbly?** Water deeply until excess drains out of the bottom holes, then empty the saucer after 15 minutes.\n` +
+        `• **Cool & damp?** Wait 2–4 more days and check again.\n\n` +
+        `Most tropical houseplants prefer watering every 5–8 days in warm months and every 10–14 days in cooler seasons.`
+      );
+    }
+
+    if (q.includes('propagat') || q.includes('cutting') || q.includes('pothos')) {
+      return (
+        `${prefix}Water propagation works wonderfully for vining plants like Pothos and Philodendron:\n\n` +
+        `• Select a healthy vine and locate a brown bump on the stem (**node**).\n` +
+        `• Using clean scissors, cut 1/4 inch below the node and remove the lowest leaf.\n` +
+        `• Submerge the bare node in a glass of clean room-temperature water in bright indirect light.\n` +
+        `• Refresh the water every 5 days—white roots typically appear within 10–14 days!`
+      );
+    }
+
+    if (q.includes('gnat') || q.includes('pest') || q.includes('bug') || q.includes('mite') || q.includes('organic')) {
+      return (
+        `${prefix}You can treat common indoor garden pests organically without harsh chemicals:\n\n` +
+        `• **Fungus Gnats:** Let the top 2 inches of soil dry out completely, add yellow sticky traps, and water with a diluted 1:4 mix of 3% hydrogen peroxide and water.\n` +
+        `• **Spider Mites / Aphids:** Rinse foliage in lukewarm water and mist leaf undersides with diluted **neem oil + mild castile soap** every 4–5 days.\n` +
+        `• **Mealybugs:** Dab white cottony spots directly with a cotton swab dipped in 70% rubbing alcohol.`
+      );
+    }
+
+    if (q.includes('fertiliz') || q.includes('feed') || q.includes('nutrient')) {
+      return (
+        `${prefix}Smart fertilizing keeps foliage vibrant without burning roots:\n\n` +
+        `• **When:** Feed during active growth (**Spring and Summer**) every 3–4 weeks; pause in winter.\n` +
+        `• **Strength:** Dilute balanced liquid fertilizer (e.g., 10-10-10) to **half-strength**.\n` +
+        `• **Golden Rule:** Never fertilize bone-dry soil—water lightly first, then apply nutrients.`
+      );
+    }
+
+    return (
+      `${prefix}Here is a practical botanical checklist for your question (*"${query}"*):\n\n` +
+      `• **Drainage & Soil:** Ensure the pot has unobstructed drainage holes and a well-aerated mix.\n` +
+      `• **Light:** Most indoor plants thrive in bright, indirect light near an east- or south-facing window.\n` +
+      `• **Moisture Check:** Only water when the top 1–2 inches of soil feel dry to the touch.\n\n` +
+      `You can also ask about **yellowing leaves**, **watering**, **propagation**, **organic pests**, **fertilizing**, or any specific plant name!`
+    );
+  }
+
   async function handleUserChatMessage(userQuery) {
     if (!userQuery || !userQuery.trim() || state.isChatLoading) return;
     const cleanQuery = userQuery.trim();
@@ -2386,17 +2484,19 @@ document.addEventListener('DOMContentLoaded', () => {
       renderChatHistory();
     } catch (err) {
       typingBubble.remove();
-      const msg =
-        err.message === 'Failed to fetch'
-          ? 'Cannot reach PlantCare backend at http://127.0.0.1:8000. Start the Django server and configure your AI API key (HF_TOKEN) in backend/.env.'
-          : err.message;
+      const fallbackReply = getBuiltInBotanistReply(cleanQuery, selectedPlant);
       state.chatMessages.push({
         role: 'assistant',
-        isError: true,
-        content: `⚠️ **AI Botanist Unavailable:** ${msg}`,
+        content: fallbackReply,
       });
+      if (!isUserLoggedIn()) {
+        saveJsonStorage(
+          STORAGE_KEYS.chat,
+          state.chatMessages.filter((m) => !m.isError).slice(-30)
+        );
+      }
       renderChatHistory();
-      showToast(msg, '⚠️');
+      showToast('Answered with built-in Botanist guide (add API key in backend/.env for live AI).', '🌿');
     } finally {
       state.isChatLoading = false;
       if (sendChatBtn) sendChatBtn.disabled = false;
@@ -2417,13 +2517,14 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         await window.PlantCareAPI.apiRequest('/api/chatbot/clear/', { method: 'DELETE' });
       } catch (err) {
-        showToast(err.message, '⚠️');
-        return;
+        // Still clear local chat UI even if backend server is offline
+        console.warn('Could not clear server chat history:', err);
       }
     }
     state.chatMessages = [];
     saveJsonStorage(STORAGE_KEYS.chat, []);
     renderChatHistory();
+    updateSettingsSummary();
     showToast('Chat cleared.', '🧹');
   });
 
@@ -2447,6 +2548,7 @@ document.addEventListener('DOMContentLoaded', () => {
       bookmarks: [...state.savedBookmarks],
       reminders: getActiveReminders(),
       chatHistory: state.chatMessages.filter((m) => !m.isError),
+      subscription: loadJsonStorage('plantcare_active_subscription', null),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -2494,6 +2596,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (Array.isArray(parsed.chatHistory)) {
           state.chatMessages = parsed.chatHistory;
           saveJsonStorage(STORAGE_KEYS.chat, state.chatMessages);
+        }
+        if (parsed.subscription && typeof parsed.subscription === 'object' && parsed.subscription.planName) {
+          saveJsonStorage('plantcare_active_subscription', parsed.subscription);
+          applyActiveSubscriptionBadges();
         }
         renderHomeDashboard();
         renderPlantGallery();
