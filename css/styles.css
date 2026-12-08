@@ -3440,10 +3440,6 @@ body {
 }
 
 /* ===== Dedicated Logged-Out Auth Gate Page ===== */
-body.pc-guest #mainNavbarWrapper,
-body.pc-guest #siteFooter {
-  display: none !important;
-}
 
 .auth-gate-section.active {
   display: flex;

@@ -170,7 +170,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   function navigateTo(viewName, { updateHash = true } = {}) {
-    let target = VALID_VIEWS.has(viewName) ? viewName : (isUserLoggedIn() ? 'home' : 'auth');
+    let target = VALID_VIEWS.has(viewName) ? viewName : 'home';
 
     if (!isUserLoggedIn()) {
       if (target !== 'auth') {
@@ -183,7 +183,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         target = 'auth';
       }
-    } else if (target === 'auth') {
       target = 'home';
     }
 
@@ -246,8 +245,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const hash = window.location.hash.replace('#', '').trim();
     if (hash === 'login' || hash === 'register') {
       if (!isUserLoggedIn()) {
-        navigateTo('auth', { updateHash: false });
-        window.PlantCareAuth?.switchGateTab?.(hash);
+        navigateTo('home', { updateHash: false });
+        window.PlantCareAuth?.openAuthModal?.(hash);
       } else {
         navigateTo('home');
       }
@@ -3172,8 +3171,8 @@ document.addEventListener('DOMContentLoaded', () => {
       renderChatHistory();
       renderHomeDashboard();
       updateSettingsSummary();
-      if (state.currentView !== 'auth') {
-        navigateTo('auth');
+      if (PROTECTED_VIEWS.has(state.currentView) || state.currentView === 'auth') {
+        navigateTo('home');
       }
       return;
     }
@@ -3251,12 +3250,12 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(checkDueReminderNotifications, 60000);
 
   const initialHash = window.location.hash.replace('#', '').trim();
-  if (!isUserLoggedIn()) {
-    navigateTo('auth', { updateHash: true });
-    if (initialHash === 'login' || initialHash === 'register') {
-      window.PlantCareAuth?.switchGateTab?.(initialHash);
+  if (initialHash === 'login' || initialHash === 'register') {
+    navigateTo('home', { updateHash: true });
+    if (!isUserLoggedIn()) {
+      window.PlantCareAuth?.openAuthModal?.(initialHash);
     }
-  } else if (initialHash === 'login' || initialHash === 'register' || initialHash === 'auth' || !VALID_VIEWS.has(initialHash)) {
+  } else if (initialHash === 'auth' || !VALID_VIEWS.has(initialHash)) {
     navigateTo('home', { updateHash: true });
   } else {
     navigateTo(initialHash, { updateHash: false });

@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=20261208i">
+  <link rel="stylesheet" href="css/styles.css?v=20261209a">
 </head>
 <body class="pc-guest">
 
@@ -43,6 +43,7 @@
         <li><a href="#garden" class="nav-link" data-route="garden"><i class="fa-solid fa-seedling"></i> My Garden</a></li>
         <li><a href="#calendar" class="nav-link" data-route="calendar"><i class="fa-solid fa-calendar-check"></i> Care Calendar</a></li>
         <li><a href="#botanist" class="nav-link" data-route="botanist"><i class="fa-solid fa-robot"></i> AI Botanist</a></li>
+        <li><a href="#pricing" class="nav-link" data-route="pricing"><i class="fa-solid fa-crown"></i> Upgrade Plan</a></li>
         <li><a href="#settings" class="nav-link" data-route="settings"><i class="fa-solid fa-sliders"></i> Settings</a></li>
       </ul>
 
@@ -86,7 +87,7 @@
 
   <main>
     <!-- ===================== VIEW 0: LOGGED-OUT AUTH GATE (LOGIN & REGISTER ONLY) ===================== -->
-    <section class="app-view active auth-gate-section" id="view-auth" data-view="auth">
+    <section class="app-view auth-gate-section" id="view-auth" data-view="auth">
       <div class="glass-card auth-gate-card">
         <div class="auth-gate-brand">
           <div class="auth-gate-logo">
@@ -141,7 +142,7 @@
     </section>
 
     <!-- ===================== VIEW 1: HOME DASHBOARD ===================== -->
-    <section class="app-view hero-section" id="view-home" data-view="home">
+    <section class="app-view active hero-section" id="view-home" data-view="home">
       <div class="container">
         <div class="hero-grid">
           <div class="hero-content">
@@ -961,75 +962,6 @@
           <a href="#pricing" data-route="pricing" class="btn-glass">
             <i class="fa-solid fa-tags"></i> Pricing
           </a>
-        </div>
-      </div>
-
-      <!-- Footer Pricing Cards (USD & BDT) -->
-      <div class="footer-pricing-section" id="footerPricingOverview">
-        <div class="pricing-header-row">
-          <div>
-            <span class="footer-cta-tag"><i class="fa-solid fa-crown"></i> Subscription Plans</span>
-            <h3>PlantCare Pricing Plans</h3>
-            <p>Choose a monthly plan in USD or BDT, or open the full <a href="#pricing" data-route="pricing" style="color:var(--emerald-deep); font-weight:700; text-decoration:underline;">Pricing page</a>.</p>
-          </div>
-          <div class="pricing-currency-switch" role="group" aria-label="Footer currency switcher">
-            <button type="button" class="currency-btn active" data-currency="USD">USD ($)</button>
-            <button type="button" class="currency-btn" data-currency="BDT">BDT (৳)</button>
-          </div>
-        </div>
-
-        <div class="pricing-grid">
-          <div class="glass-card pricing-card">
-            <div class="pricing-tier">Starter</div>
-            <div class="pricing-price">
-              <span class="pricing-amount" data-usd="$1" data-bdt="৳120">$1</span>
-              <span class="pricing-period">/ month</span>
-            </div>
-            <p class="pricing-desc">Essential plant care tracking for home window gardens.</p>
-            <ul class="pricing-features">
-              <li><i class="fa-solid fa-check"></i> Track up to 15 garden plants</li>
-              <li><i class="fa-solid fa-check"></i> Full Plant Encyclopedia access</li>
-              <li><i class="fa-solid fa-check"></i> Watering &amp; care reminders</li>
-            </ul>
-            <button type="button" class="btn-glass pricing-select-btn" data-plan-name="Starter" data-usd="$1/mo" data-bdt="৳120/mo">
-              Choose Starter
-            </button>
-          </div>
-
-          <div class="glass-card pricing-card featured">
-            <span class="pricing-popular-badge">Most Popular</span>
-            <div class="pricing-tier">Pro Botanist</div>
-            <div class="pricing-price">
-              <span class="pricing-amount" data-usd="$2" data-bdt="৳240">$2</span>
-              <span class="pricing-period">/ month</span>
-            </div>
-            <p class="pricing-desc">Full AI plant diagnosis &amp; cloud-synced care schedules.</p>
-            <ul class="pricing-features">
-              <li><i class="fa-solid fa-check"></i> Unlimited garden plants</li>
-              <li><i class="fa-solid fa-check"></i> AI Plant Scanner photo diagnosis</li>
-              <li><i class="fa-solid fa-check"></i> Live AI Botanist chat advisor</li>
-            </ul>
-            <button type="button" class="btn-leaf pricing-select-btn" data-plan-name="Pro Botanist" data-usd="$2/mo" data-bdt="৳240/mo">
-              Choose Pro Botanist
-            </button>
-          </div>
-
-          <div class="glass-card pricing-card">
-            <div class="pricing-tier">Garden Studio</div>
-            <div class="pricing-price">
-              <span class="pricing-amount" data-usd="$3" data-bdt="৳360">$3</span>
-              <span class="pricing-period">/ month</span>
-            </div>
-            <p class="pricing-desc">Complete botanical suite for collectors &amp; greenhouses.</p>
-            <ul class="pricing-features">
-              <li><i class="fa-solid fa-check"></i> Everything in Pro Botanist</li>
-              <li><i class="fa-solid fa-check"></i> Priority Vision AI processing</li>
-              <li><i class="fa-solid fa-check"></i> Full diagnosis &amp; care history</li>
-            </ul>
-            <button type="button" class="btn-leaf-outline pricing-select-btn" data-plan-name="Garden Studio" data-usd="$3/mo" data-bdt="৳360/mo">
-              Choose Studio
-            </button>
-          </div>
         </div>
       </div>
 
