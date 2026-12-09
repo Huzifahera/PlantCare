@@ -3398,10 +3398,6 @@ document.addEventListener('DOMContentLoaded', () => {
     updateSettingsSummary();
   }
 
-  document.getElementById('navEditProfileBtn')?.addEventListener('click', () => {
-    window.PlantCareProfile?.openProfileModal();
-  });
-
   window.addEventListener('plantcare:profile-updated', (e) => {
     if (e.detail) {
       state.userProfile = e.detail;

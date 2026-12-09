@@ -32,6 +32,24 @@ window.PlantCareProfile = (() => {
       const imgUrl = resolveMediaUrl(profile.profile_image);
       avatarEl.src = imgUrl || 'https://images.unsplash.com/photo-1466781783364-36c955e42a7f?auto=format&fit=crop&w=200&q=80';
     }
+
+    const subTitleEl = document.querySelector('#profileModal .pc-subscription-info h3');
+    const subDescEl = document.querySelector('#profileModal .pc-subscription-info p');
+    if (subTitleEl && subDescEl) {
+      try {
+        const savedSub = JSON.parse(localStorage.getItem('plantcare_active_subscription') || 'null');
+        if (savedSub && savedSub.planName) {
+          subTitleEl.textContent = `${savedSub.planName} Plan`;
+          subDescEl.textContent = `Active subscription (${savedSub.price || 'Monthly'})`;
+        } else {
+          subTitleEl.textContent = 'General Plan';
+          subDescEl.textContent = 'Your current default PlantCare plan.';
+        }
+      } catch {
+        subTitleEl.textContent = 'General Plan';
+        subDescEl.textContent = 'Your current default PlantCare plan.';
+      }
+    }
   }
 
   async function openProfileModal() {
@@ -82,6 +100,16 @@ window.PlantCareProfile = (() => {
       modal.addEventListener('click', (e) => {
         if (e.target === modal) closeProfileModal();
       });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal && modal.classList.contains('active')) {
+        closeProfileModal();
+      }
+    });
+
+    const upgradeBtn = document.querySelector('#profileModal [data-route="pricing"]');
+    if (upgradeBtn) {
+      upgradeBtn.addEventListener('click', closeProfileModal);
     }
 
     if (imageInput && avatarPreview) {
@@ -134,8 +162,3 @@ window.PlantCareProfile = (() => {
     initProfileEvents,
   };
 })();
-const upgradeBtn = document.querySelector('#profileModal [data-route="pricing"]');
-
-if (upgradeBtn) {
-  upgradeBtn.addEventListener('click', closeProfileModal);
-}
