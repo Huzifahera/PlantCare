@@ -14,6 +14,7 @@ class PlantSerializer(serializers.ModelSerializer):
             'scientific_name',
             'plant_type',
             'plant_image',
+            'image_url',
             'location',
             'health_status',
             'date_added',

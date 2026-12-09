@@ -84,7 +84,7 @@ window.PlantCarePlants = (() => {
         <div style="grid-column: 1 / -1; text-align: center; padding: 40px 20px; background: rgba(255,255,255,0.25); border-radius: 20px; border: 1px dashed var(--leaf-green-400);">
           <i class="fa-solid fa-seedling" style="font-size: 2.2rem; color: var(--leaf-green-400); margin-bottom: 10px; display: block;"></i>
           <h3>Your Garden is currently empty!</h3>
-          <p style="color: var(--text-muted); margin-top: 6px;">Click "Add Plant" above or track a plant from the Plant Encyclopedia.</p>
+          <p style="color: var(--text-muted); margin-top: 6px;">Click "Add Plant" above or track a plant from the Plant Library.</p>
         </div>
       `;
       return;
@@ -92,7 +92,15 @@ window.PlantCarePlants = (() => {
 
     gardenGridEl.innerHTML = plantsCache
       .map((plant) => {
-        const imgSrc = resolveMediaUrl(plant.plant_image) || FALLBACK_IMAGE;
+        const libMatch =
+          typeof PLANT_DATABASE !== 'undefined'
+            ? PLANT_DATABASE.find(
+                (db) =>
+                  (plant.plant_name && db.name.toLowerCase() === plant.plant_name.toLowerCase()) ||
+                  (plant.scientific_name && db.scientificName.toLowerCase() === plant.scientific_name.toLowerCase())
+              )
+            : null;
+        const imgSrc = resolveMediaUrl(plant.plant_image) || plant.image_url || libMatch?.image || FALLBACK_IMAGE;
         const sci = plant.scientific_name ? `<div style="font-size:0.78rem;font-style:italic;color:var(--text-muted);">${escapeHtml(plant.scientific_name)}</div>` : '';
         const typeLabel = plant.plant_type ? escapeHtml(plant.plant_type) : 'General';
         const locLabel = plant.location ? escapeHtml(plant.location) : 'Unspecified';
@@ -101,7 +109,7 @@ window.PlantCarePlants = (() => {
         return `
           <div class="glass-card garden-plant-item" data-plant-id="${plant.id}">
             <div class="garden-plant-thumb">
-              <img src="${imgSrc}" alt="${escapeHtml(plant.plant_name)}">
+              <img src="${imgSrc}" alt="${escapeHtml(plant.plant_name)}" onerror="this.onerror=null;this.src='${FALLBACK_IMAGE}';">
             </div>
             <div class="garden-plant-details">
               <h4>${escapeHtml(plant.plant_name)}</h4>
