@@ -194,8 +194,9 @@ def generate_care_recommendations(
     weather: dict[str, Any],
     plant_names: list[str] | None = None,
     plant_types: list[str] | None = None,
+    plants_info: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, str]]:
-    """Generate rule-based plant care recommendations tailored to Bangladesh weather."""
+    """Generate personalized watering, sunlight, and fertilizer suggestions from plant info, location, and weather."""
     recommendations: list[dict[str, str]] = []
 
     temp = weather.get('temperature')
@@ -204,72 +205,177 @@ def generate_care_recommendations(
     precip_prob = weather.get('precipitation_probability') or 0
     wind = weather.get('wind_speed') or 0.0
     uv = weather.get('uv_index') or 0.0
+    location_label = weather.get('location') or 'your area'
 
-    names_preview = ', '.join((plant_names or [])[:3])
-    has_outdoor = any(
-        (t or '').lower() in {'outdoor', 'vegetable', 'fruit', 'flower', 'herb'}
-        for t in (plant_types or [])
+    info_list = list(plants_info or [])
+    if not info_list and plant_names:
+        for idx, name in enumerate(plant_names):
+            ptype = plant_types[idx] if plant_types and idx < len(plant_types) else ''
+            info_list.append({'plant_name': name, 'plant_type': ptype, 'health_status': 'healthy'})
+
+    names_preview = ', '.join([p.get('plant_name', '') for p in info_list[:3] if p.get('plant_name')])
+    type_set = {(p.get('plant_type') or '').strip().lower() for p in info_list}
+    has_succulent = any(t in {'succulent', 'cactus'} for t in type_set)
+    has_edible_or_outdoor = any(
+        t in {'outdoor', 'vegetable', 'fruit', 'flower', 'herb', 'flowering'} for t in type_set
     )
+    has_stressed_plant = any(
+        (p.get('health_status') or '').lower() in {'unhealthy', 'critical'} for p in info_list
+    )
+    plant_context = f' for {names_preview}' if names_preview else ''
 
-    # Rain & watering rules
+    # 1. Personalized Watering Suggestion
     if rainfall >= 2.0 or precip_prob >= 65:
         recommendations.append({
             'category': 'watering',
             'severity': 'info',
-            'title': 'Skip Outdoor Watering & Check Drainage',
+            'title': f'Watering{plant_context}: Pause Outdoor Watering',
             'detail': (
-                f'Rain is expected ({rainfall} mm, {precip_prob}% probability). '
-                'Pause outdoor watering and clear saucer/pot drainage holes to prevent root rot.'
+                f'In {location_label}, rain is expected ({rainfall} mm, {precip_prob}% chance). '
+                'Skip watering outdoor pots/beds today and clear drainage holes to prevent root rot.'
             ),
         })
     elif temp is not None and temp >= 34:
+        succulent_note = ' Keep succulents drier until soil dries completely.' if has_succulent else ''
         recommendations.append({
             'category': 'watering',
             'severity': 'warning',
-            'title': 'High Heat: Water Early Morning or Evening',
+            'title': f'Watering{plant_context}: Deep Morning/Evening Schedule',
             'detail': (
-                f'At {temp}°C, soil dries rapidly. Water deeply before 8 AM or after 5 PM '
-                'and mulch topsoil to reduce evaporation.'
+                f'High heat ({temp}°C) in {location_label} speeds evaporation. Water deeply before 8 AM '
+                f'or after 5 PM and mulch topsoil.{succulent_note}'
             ),
         })
     elif temp is not None and temp <= 15:
         recommendations.append({
             'category': 'watering',
             'severity': 'info',
-            'title': 'Cool Weather: Reduce Watering Frequency',
+            'title': f'Watering{plant_context}: Reduce Frequency in Cool Weather',
             'detail': (
-                f'Cool temperatures ({temp}°C) slow evaporation. Let the top 2 inches of soil '
-                'dry before watering again.'
+                f'Cool temperatures ({temp}°C) in {location_label} slow root uptake. '
+                'Wait until the top 2 inches of soil are dry before watering.'
             ),
         })
     else:
+        detail = (
+            f'Mild conditions ({temp}°C, {humidity}% RH) in {location_label}. '
+            'Check the top 2 inches of soil before watering'
+        )
+        if has_succulent:
+            detail += '; allow succulents to dry thoroughly between waterings.'
+        else:
+            detail += '.'
         recommendations.append({
             'category': 'watering',
             'severity': 'ok',
-            'title': 'Balanced Watering Conditions',
-            'detail': 'Check soil moisture with your finger 2 inches deep before watering today.',
+            'title': f'Watering{plant_context}: Follow Normal Schedule',
+            'detail': detail,
         })
 
-    # UV & sunlight rules
+    # 2. Personalized Sunlight Suggestion (Needs more sunlight vs Does not need direct sun)
+    needs_more_sun = [
+        p.get('plant_name', '')
+        for p in info_list
+        if (p.get('plant_type') or '').strip().lower() in {'vegetable', 'fruit', 'flower', 'outdoor', 'herb'}
+    ]
+    less_sun = [
+        p.get('plant_name', '')
+        for p in info_list
+        if (p.get('plant_type') or '').strip().lower() in {'indoor', 'foliage', 'fern', 'orchid', 'general'}
+    ]
+    sun_parts: list[str] = []
+    if needs_more_sun:
+        sun_parts.append(f"Needs more sunlight: {', '.join(needs_more_sun[:4])}")
+    if less_sun:
+        sun_parts.append(f"Does NOT need direct sun: {', '.join(less_sun[:4])}")
+    sun_breakdown = f" ({' | '.join(sun_parts)})" if sun_parts else ''
+
     if uv >= 7.0:
         recommendations.append({
             'category': 'sunlight',
             'severity': 'warning',
-            'title': 'High UV Alert: Protect Sensitive Foliage',
+            'title': f'Sunlight{plant_context}: Shield Sensitive Plants from Peak UV',
             'detail': (
-                f'UV index is {uv}. Move tender indoor/balcony plants out of harsh midday sun '
-                '(11 AM–3 PM) or use a 50% shade net.'
+                f'UV index is high ({uv}) in {location_label}. Give tender indoor foliage bright indirect '
+                f'light and use a 50% shade net from 11 AM–3 PM.{sun_breakdown}'
             ),
         })
+    elif precip_prob >= 65 or (weather.get('weather_condition') or '').lower() in {'overcast', 'foggy'}:
+        recommendations.append({
+            'category': 'sunlight',
+            'severity': 'info',
+            'title': f'Sunlight{plant_context}: Move Sun-Loving Plants to Brightest Spot',
+            'detail': (
+                f'Cloudy/overcast skies in {location_label} reduce light intensity. Move light-loving '
+                f'plants closer to bright south/east windows or open balconies.{sun_breakdown}'
+            ),
+        })
+    else:
+        if sun_parts:
+            sun_detail = f"Good sunlight conditions (UV {uv}) in {location_label}. {'. '.join(sun_parts)}."
+        elif has_edible_or_outdoor:
+            sun_detail = f'Good sunlight conditions (UV {uv}) in {location_label}. Ensure vegetables, fruits, and sun-loving flowers receive 5–6+ hours of direct sun.'
+        else:
+            sun_detail = f'Good sunlight conditions (UV {uv}) in {location_label}. Keep indoor foliage in bright indirect light and rotate pots weekly.'
+        recommendations.append({
+            'category': 'sunlight',
+            'severity': 'ok',
+            'title': f'Sunlight{plant_context}: Sunlight Guide by Plant',
+            'detail': sun_detail,
+        })
 
-    # Humidity & fungal disease rules (critical in Bangladesh monsoon)
+    # 3. Personalized Fertilizer Suggestion
+    if has_stressed_plant:
+        recommendations.append({
+            'category': 'fertilizer',
+            'severity': 'warning',
+            'title': f'Fertilizer{plant_context}: Pause Feeding Until Recovered',
+            'detail': (
+                'One or more plants are marked unhealthy/critical. Avoid chemical or heavy fertilizers '
+                'until new healthy growth appears; use only light compost or clean water.'
+            ),
+        })
+    elif rainfall >= 5.0 or precip_prob >= 75:
+        recommendations.append({
+            'category': 'fertilizer',
+            'severity': 'info',
+            'title': f'Fertilizer{plant_context}: Delay Application Before Rain',
+            'detail': (
+                f'Heavy rain ({precip_prob}% chance) in {location_label} will wash nutrients out of the soil. '
+                'Wait for a dry day before applying liquid or granular fertilizer.'
+            ),
+        })
+    elif temp is not None and temp >= 35:
+        recommendations.append({
+            'category': 'fertilizer',
+            'severity': 'warning',
+            'title': f'Fertilizer{plant_context}: Use Half-Strength Organic Feed Only',
+            'detail': (
+                f'At {temp}°C, full-strength fertilizer can burn roots. Apply diluted compost tea or '
+                'half-strength liquid feed only after watering in the evening.'
+            ),
+        })
+    else:
+        fert_detail = f'Weather in {location_label} ({temp}°C) supports healthy nutrient uptake. '
+        if has_edible_or_outdoor:
+            fert_detail += 'Feed fruiting, flowering, and vegetable plants with balanced compost or potash every 2–3 weeks.'
+        else:
+            fert_detail += 'Apply a half-strength balanced houseplant fertilizer every 3–4 weeks during active growth.'
+        recommendations.append({
+            'category': 'fertilizer',
+            'severity': 'ok',
+            'title': f'Fertilizer{plant_context}: Ready for Routine Feeding',
+            'detail': fert_detail,
+        })
+
+    # 4. Humidity & Wind Advisories
     if humidity is not None and humidity >= 80:
         recommendations.append({
             'category': 'humidity',
             'severity': 'warning',
             'title': 'High Humidity: Watch for Fungal Spots',
             'detail': (
-                f'Humidity is {humidity}%. Space pots for airflow, avoid misting leaves, '
+                f'Humidity is {humidity}% in {location_label}. Space pots for airflow, avoid misting leaves, '
                 'and water only at the root zone.'
             ),
         })
@@ -284,27 +390,14 @@ def generate_care_recommendations(
             ),
         })
 
-    # Wind protection rules
     if wind >= 25.0:
         recommendations.append({
             'category': 'wind',
             'severity': 'warning',
             'title': 'Strong Winds: Secure Rooftop & Balcony Pots',
             'detail': (
-                f'Wind speed is {wind} km/h. Stake tall vegetable/fruit stems and move '
+                f'Wind speed is {wind} km/h in {location_label}. Stake tall stems and move '
                 'lightweight pots to a sheltered corner.'
-            ),
-        })
-
-    # Personalization note when user has plants
-    if names_preview:
-        scope = 'outdoor, vegetable, and balcony plants' if has_outdoor else 'garden plants'
-        recommendations.append({
-            'category': 'garden',
-            'severity': 'ok',
-            'title': f'Tailored for Your Garden ({names_preview})',
-            'detail': (
-                f'Conditions in {weather.get("location", "your area")} have been evaluated for your {scope}.'
             ),
         })
 

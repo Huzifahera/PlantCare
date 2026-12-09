@@ -669,6 +669,30 @@ document.addEventListener('DOMContentLoaded', () => {
     return 'Dhaka';
   }
 
+  function getPersonalizedGardenPlantInfo() {
+    const active = getActiveGardenPlants();
+    return active.map((p) => {
+      const lib =
+        typeof PLANT_DATABASE !== 'undefined'
+          ? PLANT_DATABASE.find(
+              (db) =>
+                (p.plantId && db.id === p.plantId) ||
+                (p.plantName && db.name.toLowerCase() === p.plantName.toLowerCase()) ||
+                (p.scientificName && db.scientificName.toLowerCase() === p.scientificName.toLowerCase())
+            )
+          : null;
+      return {
+        name: p.plantName || p.nickname || 'Plant',
+        plantType: p.plantType || lib?.plantType || lib?.category || 'Garden',
+        healthStatus: p.healthStatus || 'healthy',
+        waterFrequencyDays: p.waterFrequencyDays || lib?.waterFrequencyDays || 7,
+        light: lib?.light || '',
+        sunlightGroup: lib?.sunlightGroup || '',
+        fertilizer: lib?.fertilizer || '',
+      };
+    });
+  }
+
   function buildClientWeatherRecommendations(w) {
     const recs = [];
     const rainfall = w.rainfall ?? 0;
@@ -677,51 +701,150 @@ document.addEventListener('DOMContentLoaded', () => {
     const humidity = w.humidity;
     const wind = w.wind_speed ?? 0;
     const uv = w.uv_index ?? 0;
+    const loc = w.location || 'your area';
 
+    const plantInfo = getPersonalizedGardenPlantInfo();
+    const namesPreview = plantInfo.slice(0, 3).map((p) => p.name).join(', ');
+    const plantCtx = namesPreview ? ` for ${namesPreview}` : '';
+    const hasSucculent = plantInfo.some((p) => /succulent|cactus/i.test(p.plantType));
+    const hasEdibleOrOutdoor = plantInfo.some((p) =>
+      /outdoor|vegetable|fruit|flower|herb/i.test(p.plantType)
+    );
+    const hasStressed = plantInfo.some((p) => /unhealthy|critical/i.test(p.healthStatus));
+    const sampleFreq = plantInfo[0]?.waterFrequencyDays;
+    const sampleFert = plantInfo[0]?.fertilizer;
+    const sampleLight = plantInfo[0]?.light;
+
+    // 1. Personalized Watering
     if (rainfall >= 2 || precipProb >= 65) {
       recs.push({
         category: 'watering',
         severity: 'info',
-        title: 'Skip Outdoor Watering & Check Drainage',
-        detail: `Rain is expected (${rainfall} mm, ${precipProb}% chance). Pause outdoor watering and ensure pots drain freely.`,
+        title: `Watering${plantCtx}: Pause Outdoor Watering`,
+        detail: `In ${loc}, rain is expected (${rainfall} mm, ${precipProb}% chance). Skip outdoor watering today and clear pot drainage holes to prevent root rot.`,
       });
     } else if (temp != null && temp >= 34) {
       recs.push({
         category: 'watering',
         severity: 'warning',
-        title: 'High Heat: Water Early Morning or Evening',
-        detail: `At ${temp}°C, soil dries quickly. Water deeply before 8 AM or after 5 PM and mulch topsoil.`,
+        title: `Watering${plantCtx}: Deep Morning/Evening Schedule`,
+        detail: `High heat (${temp}°C) in ${loc} speeds evaporation. Water deeply before 8 AM or after 5 PM${hasSucculent ? ' (keep succulents drier between waterings)' : ''}.`,
       });
     } else if (temp != null && temp <= 15) {
       recs.push({
         category: 'watering',
         severity: 'info',
-        title: 'Cool Weather: Reduce Watering Frequency',
-        detail: `Cool temperatures (${temp}°C) slow evaporation. Let the top 2 inches dry before watering.`,
+        title: `Watering${plantCtx}: Reduce Frequency in Cool Weather`,
+        detail: `Cool temperatures (${temp}°C) in ${loc} slow uptake. Wait until the top 2 inches of soil dry before watering.`,
       });
     } else {
+      const freqHint = sampleFreq ? ` (baseline every ~${sampleFreq}d)` : '';
       recs.push({
         category: 'watering',
         severity: 'ok',
-        title: 'Balanced Watering Conditions',
-        detail: 'Check soil moisture 2 inches deep before watering today.',
+        title: `Watering${plantCtx}: Follow Normal Schedule`,
+        detail: `Mild conditions (${temp ?? '--'}°C, ${humidity ?? '--'}% RH) in ${loc}. Check soil moisture 2 inches deep before watering${freqHint}.`,
       });
     }
+
+    // 2. Personalized Sunlight (Needs more sunlight vs Does not need direct sun)
+    const needsMoreSunPlants = plantInfo
+      .filter(
+        (p) =>
+          p.sunlightGroup === 'Full' ||
+          (!p.sunlightGroup && /vegetable|fruit|flower|outdoor/i.test(p.plantType))
+      )
+      .map((p) => p.name);
+    const lessSunPlants = plantInfo
+      .filter(
+        (p) =>
+          p.sunlightGroup === 'Low' ||
+          p.sunlightGroup === 'Bright' ||
+          (!p.sunlightGroup && /indoor|foliage|fern|orchid|shade/i.test(p.plantType))
+      )
+      .map((p) => p.name);
+
+    const sunBreakdown = [];
+    if (needsMoreSunPlants.length > 0) {
+      sunBreakdown.push(`Needs more sunlight: ${needsMoreSunPlants.slice(0, 4).join(', ')}`);
+    }
+    if (lessSunPlants.length > 0) {
+      sunBreakdown.push(`Does NOT need direct sun: ${lessSunPlants.slice(0, 4).join(', ')}`);
+    }
+    const sunBreakdownText = sunBreakdown.length > 0 ? ` (${sunBreakdown.join(' | ')})` : '';
 
     if (uv >= 7) {
       recs.push({
         category: 'sunlight',
         severity: 'warning',
-        title: 'High UV Alert: Protect Sensitive Foliage',
-        detail: `UV index is ${uv}. Shield tender indoor/balcony plants from harsh midday sun (11 AM–3 PM).`,
+        title: `Sunlight${plantCtx}: Shield Sensitive Plants from Peak UV`,
+        detail: `UV index is high (${uv}) in ${loc}. Protect shade/indirect plants from 11 AM–3 PM direct sun while keeping sun-lovers in bright spots.${sunBreakdownText}`,
+      });
+    } else if (precipProb >= 65 || /overcast|foggy/i.test(w.weather_condition || '')) {
+      recs.push({
+        category: 'sunlight',
+        severity: 'info',
+        title: `Sunlight${plantCtx}: Move Sun-Loving Plants to Brightest Spot`,
+        detail: `Cloudy skies in ${loc} reduce light intensity. Give sun-loving plants maximum open/window light; low-light plants can stay indoors.${sunBreakdownText}`,
+      });
+    } else {
+      const sunTarget =
+        sunBreakdown.length > 0
+          ? `${sunBreakdown.join('. ')}.`
+          : hasEdibleOrOutdoor
+            ? 'Give vegetables, fruits, and sun-loving flowers 5–6+ hours of direct sun.'
+            : 'Keep indoor foliage in bright indirect light and rotate pots weekly.';
+      recs.push({
+        category: 'sunlight',
+        severity: 'ok',
+        title: `Sunlight${plantCtx}: Sunlight Guide by Plant`,
+        detail: `Clear/good light (UV ${uv}) in ${loc}. ${sunTarget}`,
       });
     }
+
+    // 3. Personalized Fertilizer
+    if (hasStressed) {
+      recs.push({
+        category: 'fertilizer',
+        severity: 'warning',
+        title: `Fertilizer${plantCtx}: Pause Feeding Until Recovered`,
+        detail: 'One or more plants are marked unhealthy/critical. Pause heavy fertilizers until healthy new growth appears.',
+      });
+    } else if (rainfall >= 5 || precipProb >= 75) {
+      recs.push({
+        category: 'fertilizer',
+        severity: 'info',
+        title: `Fertilizer${plantCtx}: Delay Application Before Rain`,
+        detail: `Heavy rain (${precipProb}% chance) in ${loc} will wash nutrients away. Wait for a dry day before fertilizing.`,
+      });
+    } else if (temp != null && temp >= 35) {
+      recs.push({
+        category: 'fertilizer',
+        severity: 'warning',
+        title: `Fertilizer${plantCtx}: Half-Strength Organic Feed Only`,
+        detail: `At ${temp}°C, full-strength fertilizer can burn roots. Apply diluted compost tea only in the evening after watering.`,
+      });
+    } else {
+      const fertHint = sampleFert
+        ? `Recommended: ${sampleFert}.`
+        : hasEdibleOrOutdoor
+          ? 'Feed fruiting, flowering, and vegetable plants with balanced compost or potash every 2–3 weeks.'
+          : 'Apply half-strength balanced liquid fertilizer every 3–4 weeks during active growth.';
+      recs.push({
+        category: 'fertilizer',
+        severity: 'ok',
+        title: `Fertilizer${plantCtx}: Ready for Routine Feeding`,
+        detail: `Weather in ${loc} (${temp ?? '--'}°C) supports nutrient uptake. ${fertHint}`,
+      });
+    }
+
+    // 4. Humidity & Wind advisories
     if (humidity != null && humidity >= 80) {
       recs.push({
         category: 'humidity',
         severity: 'warning',
         title: 'High Humidity: Watch for Fungal Spots',
-        detail: `Humidity is ${humidity}%. Space pots for airflow and water only at the root zone.`,
+        detail: `Humidity is ${humidity}% in ${loc}. Space pots for airflow, avoid misting leaves, and water only at the roots.`,
       });
     } else if (humidity != null && humidity <= 40) {
       recs.push({
@@ -736,21 +859,10 @@ document.addEventListener('DOMContentLoaded', () => {
         category: 'wind',
         severity: 'warning',
         title: 'Strong Winds: Secure Rooftop & Balcony Pots',
-        detail: `Wind speed is ${wind} km/h. Stake tall plants and shelter lightweight pots.`,
+        detail: `Wind speed is ${wind} km/h in ${loc}. Stake tall stems and shelter lightweight pots.`,
       });
     }
-    const plants = getActiveGardenPlants();
-    if (plants.length > 0) {
-      const names = plants.slice(0, 3).map((p) => p.plantName || p.nickname).filter(Boolean).join(', ');
-      if (names) {
-        recs.push({
-          category: 'garden',
-          severity: 'ok',
-          title: `Tailored for Your Garden (${names})`,
-          detail: `Conditions in ${w.location} have been evaluated for your tracked plants.`,
-        });
-      }
-    }
+
     return recs;
   }
 
@@ -854,7 +966,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!recListEl || !locLabelEl) return;
 
     const location = (customLocation || resolvePreferredWeatherLocation()).trim() || 'Dhaka';
-    const queryKey = `${location}|${isUserLoggedIn() ? 'auth' : 'guest'}`;
+    const plantSig = getActiveGardenPlants()
+      .slice(0, 6)
+      .map((p) => `${p.plantName || p.nickname}:${p.healthStatus || ''}`)
+      .join(',');
+    const queryKey = `${location}|${isUserLoggedIn() ? 'auth' : 'guest'}|${plantSig}`;
     if (!force && (isWeatherLoading || queryKey === lastWeatherQueryKey)) return;
 
     isWeatherLoading = true;
@@ -879,6 +995,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (!data || !data.weather) {
         data = await fetchOpenMeteoDirect(location);
+      } else if (!isUserLoggedIn() && getActiveGardenPlants().length > 0) {
+        // Personalize guest recommendations using locally tracked plants
+        data.recommendations = buildClientWeatherRecommendations(data.weather);
       }
 
       state.weatherData = data;
@@ -907,7 +1026,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (recs.length === 0) {
         recListEl.innerHTML = '<p class="weather-rec-empty">No special weather alerts right now.</p>';
       } else {
-        const iconMap = {
+        const categoryIconMap = {
+          watering: 'fa-droplet',
+          sunlight: 'fa-sun',
+          fertilizer: 'fa-flask',
+          humidity: 'fa-smog',
+          wind: 'fa-wind',
+        };
+        const severityIconMap = {
           warning: 'fa-triangle-exclamation',
           info: 'fa-cloud-rain',
           ok: 'fa-circle-check',
@@ -916,7 +1042,7 @@ document.addEventListener('DOMContentLoaded', () => {
           .map(
             (r) => `
           <div class="weather-rec-item weather-rec-${escapeHtml(r.severity || 'info')}">
-            <i class="fa-solid ${iconMap[r.severity] || 'fa-leaf'}"></i>
+            <i class="fa-solid ${categoryIconMap[r.category] || severityIconMap[r.severity] || 'fa-leaf'}"></i>
             <div>
               <strong>${escapeHtml(r.title)}</strong>
               <p>${escapeHtml(r.detail)}</p>

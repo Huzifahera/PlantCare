@@ -47,6 +47,7 @@ class WeatherRecommendationsView(APIView):
 
         plant_names: list[str] = []
         plant_types: list[str] = []
+        plants_info: list[dict[str, str]] = []
         resolved_location = requested_location
 
         if request.user and request.user.is_authenticated:
@@ -56,12 +57,24 @@ class WeatherRecommendationsView(APIView):
                 if selected:
                     plant_names = [selected.plant_name]
                     plant_types = [selected.plant_type]
+                    plants_info = [{
+                        'plant_name': selected.plant_name,
+                        'plant_type': selected.plant_type,
+                        'health_status': selected.health_status,
+                        'location': selected.location,
+                    }]
                     if not resolved_location and selected.location:
                         resolved_location = selected.location
             else:
                 for p in user_plants[:10]:
                     plant_names.append(p.plant_name)
                     plant_types.append(p.plant_type)
+                    plants_info.append({
+                        'plant_name': p.plant_name,
+                        'plant_type': p.plant_type,
+                        'health_status': p.health_status,
+                        'location': p.location,
+                    })
                     if not resolved_location and p.location:
                         resolved_location = p.location
 
@@ -85,6 +98,7 @@ class WeatherRecommendationsView(APIView):
             weather=weather,
             plant_names=plant_names,
             plant_types=plant_types,
+            plants_info=plants_info,
         )
 
         return Response(

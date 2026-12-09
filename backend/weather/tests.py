@@ -206,8 +206,12 @@ class OpenMeteoWeatherRecommendationsTests(APITestCase):
         self.assertEqual(resp.data['weather']['humidity'], 84)
         self.assertEqual(resp.data['weather']['uv_index'], 8.2)
         titles = [r['title'] for r in resp.data['recommendations']]
-        self.assertTrue(any('High Heat' in t for t in titles))
-        self.assertTrue(any('High UV Alert' in t for t in titles))
+        categories = {r['category'] for r in resp.data['recommendations']}
+        self.assertIn('watering', categories)
+        self.assertIn('sunlight', categories)
+        self.assertIn('fertilizer', categories)
+        self.assertTrue(any('Deep Morning/Evening' in t for t in titles))
+        self.assertTrue(any('Shield Sensitive Plants from Peak UV' in t for t in titles))
         self.assertTrue(any('High Humidity' in t for t in titles))
 
     @patch('weather.services.requests.get')
@@ -231,4 +235,5 @@ class OpenMeteoWeatherRecommendationsTests(APITestCase):
             plant_names=['Mango Tree'],
             plant_types=['Fruit'],
         )
-        self.assertTrue(any('Skip Outdoor Watering' in r['title'] for r in recs))
+        self.assertTrue(any('Pause Outdoor Watering' in r['title'] for r in recs))
+        self.assertTrue(any('Delay Application Before Rain' in r['title'] for r in recs))
