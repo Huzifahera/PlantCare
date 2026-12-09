@@ -21,7 +21,7 @@
     crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=20261209a">
+  <link rel="stylesheet" href="css/styles.css?v=20261209d">
 </head>
 
 <body class="pc-guest">
@@ -303,6 +303,53 @@
           <div class="glass-card home-panel-card">
             <h3><i class="fa-solid fa-compass" style="color:#6c5ce7;"></i> Recommended to Explore</h3>
             <div id="homeRecommendedPlantsList"></div>
+          </div>
+        </div>
+
+        <!-- Live Open-Meteo Weather & Care Recommendations -->
+        <div class="glass-card weather-care-widget" id="weatherCareWidget">
+          <div class="weather-widget-header">
+            <div>
+              <h3><i class="fa-solid fa-cloud-sun-rain" style="color:#0984e3;"></i> Weather-Based Care Advice</h3>
+              <p class="weather-location-sub" id="weatherLocationLabel">Loading local forecast...</p>
+            </div>
+            <form class="weather-location-form" id="weatherLocationForm">
+              <input type="text" id="weatherLocationInput" class="pc-input pc-input-sm" placeholder="City (e.g. Dhaka, Sylhet)" aria-label="Weather location">
+              <button type="submit" class="btn-leaf btn-leaf-sm" id="weatherRefreshBtn">
+                <i class="fa-solid fa-rotate"></i> Update
+              </button>
+            </form>
+          </div>
+
+          <div class="weather-metrics-grid" id="weatherMetricsGrid">
+            <div class="weather-metric-pill">
+              <i class="fa-solid fa-temperature-half" style="color:#e17055;"></i>
+              <div><strong id="weatherTempVal">--</strong><span>Temp</span></div>
+            </div>
+            <div class="weather-metric-pill">
+              <i class="fa-solid fa-droplet" style="color:#0984e3;"></i>
+              <div><strong id="weatherHumidityVal">--</strong><span>Humidity</span></div>
+            </div>
+            <div class="weather-metric-pill">
+              <i class="fa-solid fa-cloud-rain" style="color:#00cec9;"></i>
+              <div><strong id="weatherRainVal">--</strong><span>Rainfall</span></div>
+            </div>
+            <div class="weather-metric-pill">
+              <i class="fa-solid fa-umbrella" style="color:#6c5ce7;"></i>
+              <div><strong id="weatherPrecipProbVal">--</strong><span>Rain Chance</span></div>
+            </div>
+            <div class="weather-metric-pill">
+              <i class="fa-solid fa-wind" style="color:#00b894;"></i>
+              <div><strong id="weatherWindVal">--</strong><span>Wind</span></div>
+            </div>
+            <div class="weather-metric-pill">
+              <i class="fa-solid fa-sun" style="color:#fdcb6e;"></i>
+              <div><strong id="weatherUvVal">--</strong><span>UV Index</span></div>
+            </div>
+          </div>
+
+          <div class="weather-rec-list" id="weatherRecommendationsList">
+            <p class="weather-rec-empty">Checking Open-Meteo weather conditions...</p>
           </div>
         </div>
       </div>
@@ -610,6 +657,8 @@
           </div>
         </div>
 
+        <div class="glass-card weather-inline-banner" id="gardenWeatherBanner" style="display:none;"></div>
+
         <!-- Garden Search & Filter -->
         <div class="garden-toolbar">
           <div class="gallery-search-input-box" style="max-width:340px;">
@@ -636,6 +685,8 @@
           <p>Manage watering, fertilizing, pruning, and repotting tasks per plant. Works locally or synced to your
             account.</p>
         </div>
+
+        <div class="glass-card weather-inline-banner" id="calendarWeatherBanner" style="display:none; margin-bottom:18px;"></div>
 
         <div class="glass-card pc-reminders-panel" id="remindersPanel" style="margin-top:0;">
           <div class="pc-reminders-header">
@@ -1624,7 +1675,7 @@
   <script src="js/profile.js?v=20261209c"></script>
   <script src="js/plants.js?v=20261209b"></script>
   <script src="js/reminders.js?v=20261203b"></script>
-  <script src="js/app.js?v=20261209b"></script>
+  <script src="js/app.js?v=20261209d"></script>
 </body>
 
 </html>

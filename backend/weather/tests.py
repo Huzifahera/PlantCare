@@ -146,3 +146,89 @@ class WeatherRecordAPITests(APITestCase):
             format='json',
         )
         self.assertEqual(bad_post.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+from unittest.mock import MagicMock, patch
+import requests as http_requests
+
+from .services import generate_care_recommendations
+
+
+class OpenMeteoWeatherRecommendationsTests(APITestCase):
+    """Tests for Open-Meteo weather integration and rule-based care recommendations."""
+
+    def setUp(self):
+        self.url = reverse('weather:weather-recommendations')
+        self.user = User.objects.create_user(
+            username='weather_rec_user',
+            email='weather_rec@example.com',
+            password='StrongPassword!2026',
+        )
+        self.plant = Plant.objects.create(
+            user=self.user,
+            plant_name='Tomato',
+            plant_type='Vegetable',
+            location='Sylhet',
+        )
+
+    @patch('weather.services.requests.get')
+    def test_recommendations_returns_weather_and_rules_for_bd_city(self, mock_get):
+        mock_resp = MagicMock()
+        mock_resp.raise_for_status.return_value = None
+        mock_resp.json.return_value = {
+            'current': {
+                'time': '2026-12-09T12:00',
+                'temperature_2m': 35.2,
+                'relative_humidity_2m': 84,
+                'precipitation': 0.0,
+                'rain': 0.0,
+                'weather_code': 1,
+                'wind_speed_10m': 14.5,
+            },
+            'hourly': {
+                'time': ['2026-12-09T12:00'],
+                'precipitation_probability': [20],
+                'uv_index': [8.2],
+            },
+            'daily': {
+                'uv_index_max': [8.5],
+                'precipitation_probability_max': [25],
+            },
+        }
+        mock_get.return_value = mock_resp
+
+        self.client.force_authenticate(user=self.user)
+        resp = self.client.get(self.url)
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['weather']['location'], 'Sylhet, Bangladesh')
+        self.assertEqual(resp.data['weather']['temperature'], 35.2)
+        self.assertEqual(resp.data['weather']['humidity'], 84)
+        self.assertEqual(resp.data['weather']['uv_index'], 8.2)
+        titles = [r['title'] for r in resp.data['recommendations']]
+        self.assertTrue(any('High Heat' in t for t in titles))
+        self.assertTrue(any('High UV Alert' in t for t in titles))
+        self.assertTrue(any('High Humidity' in t for t in titles))
+
+    @patch('weather.services.requests.get')
+    def test_recommendations_handles_open_meteo_error_gracefully(self, mock_get):
+        mock_get.side_effect = http_requests.RequestException('Network timeout')
+        resp = self.client.get(self.url, {'location': 'Dhaka'})
+        self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertIn('detail', resp.data)
+
+    def test_rain_rule_skips_outdoor_watering(self):
+        recs = generate_care_recommendations(
+            {
+                'location': 'Dhaka, Bangladesh',
+                'temperature': 27.0,
+                'humidity': 78,
+                'rainfall': 6.5,
+                'precipitation_probability': 85,
+                'wind_speed': 12.0,
+                'uv_index': 4.0,
+            },
+            plant_names=['Mango Tree'],
+            plant_types=['Fruit'],
+        )
+        self.assertTrue(any('Skip Outdoor Watering' in r['title'] for r in recs))

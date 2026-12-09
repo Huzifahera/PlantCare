@@ -43,6 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
     editingLocalPlantId: null,
     userProfile: null,
     pendingProtectedView: null,
+    weatherData: null,
   };
 
   // ----------------------------------------------------
@@ -614,7 +615,332 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       });
     }
+
+    loadWeatherRecommendations();
   }
+
+  const WEATHER_LOC_STORAGE_KEY = 'plantcare_weather_location';
+  const BD_WEATHER_COORDS = {
+    dhaka: [23.8103, 90.4125, 'Dhaka, Bangladesh'],
+    chattogram: [22.3569, 91.7832, 'Chattogram, Bangladesh'],
+    chittagong: [22.3569, 91.7832, 'Chattogram, Bangladesh'],
+    sylhet: [24.8949, 91.8687, 'Sylhet, Bangladesh'],
+    rajshahi: [24.3745, 88.6042, 'Rajshahi, Bangladesh'],
+    khulna: [22.8456, 89.5403, 'Khulna, Bangladesh'],
+    barishal: [22.701, 90.3535, 'Barishal, Bangladesh'],
+    barisal: [22.701, 90.3535, 'Barishal, Bangladesh'],
+    rangpur: [25.7439, 89.2752, 'Rangpur, Bangladesh'],
+    mymensingh: [24.7471, 90.4203, 'Mymensingh, Bangladesh'],
+    cumilla: [23.4607, 91.1809, 'Cumilla, Bangladesh'],
+    comilla: [23.4607, 91.1809, 'Cumilla, Bangladesh'],
+  };
+  const WMO_LABELS = {
+    0: 'Clear Sky',
+    1: 'Mainly Clear',
+    2: 'Partly Cloudy',
+    3: 'Overcast',
+    45: 'Foggy',
+    51: 'Light Drizzle',
+    53: 'Moderate Drizzle',
+    61: 'Slight Rain',
+    63: 'Moderate Rain',
+    65: 'Heavy Rain',
+    80: 'Rain Showers',
+    95: 'Thunderstorm',
+  };
+
+  let lastWeatherQueryKey = '';
+  let isWeatherLoading = false;
+
+  function resolvePreferredWeatherLocation() {
+    const inputEl = document.getElementById('weatherLocationInput');
+    const typed = inputEl ? inputEl.value.trim() : '';
+    if (typed) return typed;
+    const savedLoc = (localStorage.getItem(WEATHER_LOC_STORAGE_KEY) || '').trim();
+    if (savedLoc) return savedLoc;
+    if (state.userProfile?.location && state.userProfile.location.trim()) {
+      return state.userProfile.location.trim();
+    }
+    const genericLocs = new Set(['garden', 'home garden', 'unspecified', 'indoor / patio', '']);
+    const plantWithLoc = getActiveGardenPlants().find(
+      (p) => p.location && !genericLocs.has(p.location.trim().toLowerCase())
+    );
+    if (plantWithLoc) return plantWithLoc.location.trim();
+    return 'Dhaka';
+  }
+
+  function buildClientWeatherRecommendations(w) {
+    const recs = [];
+    const rainfall = w.rainfall ?? 0;
+    const precipProb = w.precipitation_probability ?? 0;
+    const temp = w.temperature;
+    const humidity = w.humidity;
+    const wind = w.wind_speed ?? 0;
+    const uv = w.uv_index ?? 0;
+
+    if (rainfall >= 2 || precipProb >= 65) {
+      recs.push({
+        category: 'watering',
+        severity: 'info',
+        title: 'Skip Outdoor Watering & Check Drainage',
+        detail: `Rain is expected (${rainfall} mm, ${precipProb}% chance). Pause outdoor watering and ensure pots drain freely.`,
+      });
+    } else if (temp != null && temp >= 34) {
+      recs.push({
+        category: 'watering',
+        severity: 'warning',
+        title: 'High Heat: Water Early Morning or Evening',
+        detail: `At ${temp}°C, soil dries quickly. Water deeply before 8 AM or after 5 PM and mulch topsoil.`,
+      });
+    } else if (temp != null && temp <= 15) {
+      recs.push({
+        category: 'watering',
+        severity: 'info',
+        title: 'Cool Weather: Reduce Watering Frequency',
+        detail: `Cool temperatures (${temp}°C) slow evaporation. Let the top 2 inches dry before watering.`,
+      });
+    } else {
+      recs.push({
+        category: 'watering',
+        severity: 'ok',
+        title: 'Balanced Watering Conditions',
+        detail: 'Check soil moisture 2 inches deep before watering today.',
+      });
+    }
+
+    if (uv >= 7) {
+      recs.push({
+        category: 'sunlight',
+        severity: 'warning',
+        title: 'High UV Alert: Protect Sensitive Foliage',
+        detail: `UV index is ${uv}. Shield tender indoor/balcony plants from harsh midday sun (11 AM–3 PM).`,
+      });
+    }
+    if (humidity != null && humidity >= 80) {
+      recs.push({
+        category: 'humidity',
+        severity: 'warning',
+        title: 'High Humidity: Watch for Fungal Spots',
+        detail: `Humidity is ${humidity}%. Space pots for airflow and water only at the root zone.`,
+      });
+    } else if (humidity != null && humidity <= 40) {
+      recs.push({
+        category: 'humidity',
+        severity: 'info',
+        title: 'Dry Air: Boost Moisture Around Tropicals',
+        detail: `Humidity is low (${humidity}%). Group tropical houseplants or use a pebble water tray.`,
+      });
+    }
+    if (wind >= 25) {
+      recs.push({
+        category: 'wind',
+        severity: 'warning',
+        title: 'Strong Winds: Secure Rooftop & Balcony Pots',
+        detail: `Wind speed is ${wind} km/h. Stake tall plants and shelter lightweight pots.`,
+      });
+    }
+    const plants = getActiveGardenPlants();
+    if (plants.length > 0) {
+      const names = plants.slice(0, 3).map((p) => p.plantName || p.nickname).filter(Boolean).join(', ');
+      if (names) {
+        recs.push({
+          category: 'garden',
+          severity: 'ok',
+          title: `Tailored for Your Garden (${names})`,
+          detail: `Conditions in ${w.location} have been evaluated for your tracked plants.`,
+        });
+      }
+    }
+    return recs;
+  }
+
+  async function fetchOpenMeteoDirect(locationQuery) {
+    const cleaned = (locationQuery || 'Dhaka').trim();
+    const key = cleaned.split(',')[0].trim().toLowerCase();
+    let lat = 23.8103;
+    let lon = 90.4125;
+    let label = 'Dhaka, Bangladesh';
+
+    if (BD_WEATHER_COORDS[key]) {
+      [lat, lon, label] = BD_WEATHER_COORDS[key];
+    } else {
+      const geoResp = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cleaned)}&count=1&language=en&format=json`
+      );
+      if (geoResp.ok) {
+        const geoData = await geoResp.json();
+        const hit = geoData.results?.[0];
+        if (hit) {
+          lat = hit.latitude;
+          lon = hit.longitude;
+          label = [hit.name, hit.admin1, hit.country].filter(Boolean).join(', ') || cleaned;
+        }
+      }
+    }
+
+    const forecastUrl =
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+      `&current=temperature_2m,relative_humidity_2m,precipitation,rain,weather_code,wind_speed_10m` +
+      `&hourly=precipitation_probability,uv_index&daily=uv_index_max,precipitation_probability_max&forecast_days=1&timezone=auto`;
+    const fResp = await fetch(forecastUrl);
+    if (!fResp.ok) throw new Error('Open-Meteo unavailable');
+    const data = await fResp.json();
+    const cur = data.current || {};
+    const hourly = data.hourly || {};
+    const daily = data.daily || {};
+    const hourPrefix = (cur.time || '').slice(0, 13);
+    const hIdx = (hourly.time || []).findIndex((t) => t.startsWith(hourPrefix));
+    const precipProb =
+      hIdx >= 0 && hourly.precipitation_probability?.[hIdx] != null
+        ? hourly.precipitation_probability[hIdx]
+        : daily.precipitation_probability_max?.[0] ?? 0;
+    const uvIndex =
+      hIdx >= 0 && hourly.uv_index?.[hIdx] != null
+        ? hourly.uv_index[hIdx]
+        : daily.uv_index_max?.[0] ?? 0;
+
+    const weather = {
+      location: label,
+      temperature: cur.temperature_2m != null ? Math.round(cur.temperature_2m * 10) / 10 : null,
+      humidity: cur.relative_humidity_2m != null ? Math.round(cur.relative_humidity_2m) : null,
+      rainfall: Math.round(((cur.rain ?? cur.precipitation ?? 0) || 0) * 10) / 10,
+      precipitation_probability: Math.round(precipProb || 0),
+      wind_speed: cur.wind_speed_10m != null ? Math.round(cur.wind_speed_10m * 10) / 10 : null,
+      uv_index: Math.round((uvIndex || 0) * 10) / 10,
+      weather_condition: WMO_LABELS[cur.weather_code] || 'Partly Cloudy',
+    };
+    return {
+      weather,
+      recommendations: buildClientWeatherRecommendations(weather),
+    };
+  }
+
+  function renderWeatherCareBanners() {
+    const data = state.weatherData;
+    const banners = [
+      document.getElementById('gardenWeatherBanner'),
+      document.getElementById('calendarWeatherBanner'),
+    ];
+    if (!data || !data.weather) {
+      banners.forEach((el) => {
+        if (el) el.style.display = 'none';
+      });
+      return;
+    }
+    const w = data.weather;
+    const topRec = (data.recommendations || []).find((r) => r.category === 'watering') || data.recommendations?.[0];
+    const html = `
+      <div class="weather-inline-left">
+        <i class="fa-solid fa-cloud-sun-rain"></i>
+        <div>
+          <strong>${escapeHtml(w.location || 'Local Weather')}: ${w.temperature ?? '--'}°C • ${w.humidity ?? '--'}% RH • ${w.precipitation_probability ?? 0}% Rain</strong>
+          <span>${topRec ? `${escapeHtml(topRec.title)} — ${escapeHtml(topRec.detail)}` : escapeHtml(w.weather_condition || '')}</span>
+        </div>
+      </div>
+      <button type="button" class="btn-glass btn-leaf-sm" data-nav-target="home">
+        <i class="fa-solid fa-sliders"></i> Change Location
+      </button>`;
+    banners.forEach((el) => {
+      if (!el) return;
+      el.innerHTML = html;
+      el.style.display = 'flex';
+    });
+  }
+
+  async function loadWeatherRecommendations({ force = false, customLocation = '' } = {}) {
+    const recListEl = document.getElementById('weatherRecommendationsList');
+    const locLabelEl = document.getElementById('weatherLocationLabel');
+    const inputEl = document.getElementById('weatherLocationInput');
+    if (!recListEl || !locLabelEl) return;
+
+    const location = (customLocation || resolvePreferredWeatherLocation()).trim() || 'Dhaka';
+    const queryKey = `${location}|${isUserLoggedIn() ? 'auth' : 'guest'}`;
+    if (!force && (isWeatherLoading || queryKey === lastWeatherQueryKey)) return;
+
+    isWeatherLoading = true;
+    lastWeatherQueryKey = queryKey;
+
+    try {
+      let data = null;
+      const endpoint = `/api/weather/recommendations/?location=${encodeURIComponent(location)}`;
+      try {
+        if (window.PlantCareAPI) {
+          data = await window.PlantCareAPI.apiRequest(endpoint, {
+            method: 'GET',
+            auth: isUserLoggedIn(),
+          });
+        } else {
+          const resp = await fetch(`${API_BASE}${endpoint}`);
+          if (resp.ok) data = await resp.json();
+        }
+      } catch {
+        data = null;
+      }
+
+      if (!data || !data.weather) {
+        data = await fetchOpenMeteoDirect(location);
+      }
+
+      state.weatherData = data;
+      const w = data.weather || {};
+      const recs = Array.isArray(data.recommendations) ? data.recommendations : [];
+
+      locLabelEl.textContent = `${w.location || location} • ${w.weather_condition || 'Live Forecast'}`;
+      if (inputEl && w.location) {
+        inputEl.value = customLocation ? customLocation : w.location.split(',')[0].trim();
+      }
+
+      const setText = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+      setText('weatherTempVal', w.temperature != null ? `${w.temperature}°C` : '--');
+      setText('weatherHumidityVal', w.humidity != null ? `${w.humidity}%` : '--');
+      setText('weatherRainVal', w.rainfall != null ? `${w.rainfall} mm` : '--');
+      setText(
+        'weatherPrecipProbVal',
+        w.precipitation_probability != null ? `${w.precipitation_probability}%` : '--'
+      );
+      setText('weatherWindVal', w.wind_speed != null ? `${w.wind_speed} km/h` : '--');
+      setText('weatherUvVal', w.uv_index != null ? `${w.uv_index}` : '--');
+
+      if (recs.length === 0) {
+        recListEl.innerHTML = '<p class="weather-rec-empty">No special weather alerts right now.</p>';
+      } else {
+        const iconMap = {
+          warning: 'fa-triangle-exclamation',
+          info: 'fa-cloud-rain',
+          ok: 'fa-circle-check',
+        };
+        recListEl.innerHTML = recs
+          .map(
+            (r) => `
+          <div class="weather-rec-item weather-rec-${escapeHtml(r.severity || 'info')}">
+            <i class="fa-solid ${iconMap[r.severity] || 'fa-leaf'}"></i>
+            <div>
+              <strong>${escapeHtml(r.title)}</strong>
+              <p>${escapeHtml(r.detail)}</p>
+            </div>
+          </div>`
+          )
+          .join('');
+      }
+
+      renderWeatherCareBanners();
+    } catch {
+      locLabelEl.textContent = `Weather unavailable for ${location}`;
+      recListEl.innerHTML = `<p class="weather-rec-empty">Could not load Open-Meteo weather right now. Check your internet connection and click Update.</p>`;
+    } finally {
+      isWeatherLoading = false;
+    }
+  }
+
+  document.getElementById('weatherLocationForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const typed = document.getElementById('weatherLocationInput')?.value.trim() || 'Dhaka';
+    localStorage.setItem(WEATHER_LOC_STORAGE_KEY, typed);
+    loadWeatherRecommendations({ force: true, customLocation: typed });
+  });
 
   // ----------------------------------------------------
   // View 2: Plant Encyclopedia & Multi-Filters
