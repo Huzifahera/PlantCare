@@ -59,6 +59,8 @@ window.PlantCareProfile = (() => {
 
   function initProfileEvents(onToast) {
     const openBtn = document.getElementById('openProfileModalBtn');
+    const editBtn = document.getElementById('navEditProfileBtn');
+    const profileLogoutBtn = document.getElementById('profileLogoutBtn');
     const closeBtn = document.getElementById('profileModalCloseBtn');
     const modal = document.getElementById('profileModal');
     const form = document.getElementById('profileForm');
@@ -67,6 +69,14 @@ window.PlantCareProfile = (() => {
     const errorBox = document.getElementById('profileErrorMsg');
 
     if (openBtn) openBtn.addEventListener('click', openProfileModal);
+    if (editBtn) editBtn.addEventListener('click', openProfileModal);
+    if (profileLogoutBtn) {
+      profileLogoutBtn.addEventListener('click', () => {
+        closeProfileModal();
+        document.getElementById('logoutBtn')?.click();
+      });
+    }
+
     if (closeBtn) closeBtn.addEventListener('click', closeProfileModal);
     if (modal) {
       modal.addEventListener('click', (e) => {
@@ -124,3 +134,8 @@ window.PlantCareProfile = (() => {
     initProfileEvents,
   };
 })();
+const upgradeBtn = document.querySelector('#profileModal [data-route="pricing"]');
+
+if (upgradeBtn) {
+  upgradeBtn.addEventListener('click', closeProfileModal);
+}
